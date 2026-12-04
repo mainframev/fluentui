@@ -1,5 +1,6 @@
 'use client';
 
+import { useARIAButtonProps } from '@fluentui/react-aria';
 import {
   applyTriggerPropsToChildren,
   getTriggerChild,
@@ -18,7 +19,7 @@ import type { DialogTriggerProps, DialogTriggerState } from './DialogTrigger.typ
  */
 export const useDialogTrigger = (props: DialogTriggerProps): DialogTriggerState => {
   const isInsideSurface = useDialogSurfaceContext();
-  const { children, action = isInsideSurface ? 'close' : 'open' } = props;
+  const { children, action = isInsideSurface ? 'close' : 'open', disableButtonEnhancement = false } = props;
 
   const child = getTriggerChild(children);
   const requestOpenChange = useDialogContext().requestOpenChange;
@@ -34,12 +35,19 @@ export const useDialogTrigger = (props: DialogTriggerProps): DialogTriggerState 
     }
   });
 
+  const triggerChildProps = {
+    ...child?.props,
+    ref: getReactElementRef<HTMLAnchorElement & HTMLButtonElement & HTMLDivElement>(child),
+    onClick: handleClick,
+    'aria-haspopup': action === 'open' ? ('dialog' as const) : undefined,
+  };
+
+  const ariaButtonProps = useARIAButtonProps(
+    child?.type === 'button' || child?.type === 'a' ? child.type : 'div',
+    triggerChildProps,
+  );
+
   return {
-    children: applyTriggerPropsToChildren(children, {
-      ...child?.props,
-      ref: getReactElementRef(child),
-      onClick: handleClick,
-      'aria-haspopup': action === 'open' ? 'dialog' : undefined,
-    }),
+    children: applyTriggerPropsToChildren(children, disableButtonEnhancement ? triggerChildProps : ariaButtonProps),
   };
 };

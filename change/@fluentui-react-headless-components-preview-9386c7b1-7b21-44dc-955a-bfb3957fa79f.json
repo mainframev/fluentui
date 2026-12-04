@@ -1,0 +1,6 @@
+{
+  "type": "patch",
+  "comment": "fix: DialogTrigger applies ARIA button behavior to non-button children and accepts disableButtonEnhancement",
+  "packageName": "@fluentui/react-headless-components-preview",
+  "email": "vgenaev@gmail.com"
+}

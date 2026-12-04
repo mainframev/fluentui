@@ -217,3 +217,69 @@ describe('Dialog', () => {
     expect(result.container.querySelector('dialog')).not.toHaveAttribute('open');
   });
 });
+
+describe('DialogTrigger', () => {
+  it('makes a non-button child keyboard-operable', () => {
+    const onOpenChange = jest.fn();
+    const { getByText, unmount } = render(
+      <Dialog onOpenChange={onOpenChange}>
+        <DialogTrigger>
+          <span>Open</span>
+        </DialogTrigger>
+        <DialogSurface>content</DialogSurface>
+      </Dialog>,
+    );
+    const span = getByText('Open');
+
+    expect(span).toHaveAttribute('role', 'button');
+    expect(span).toHaveAttribute('tabindex', '0');
+
+    fireEvent.keyDown(span, { key: 'Enter' });
+    expect(onOpenChange).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ open: true }));
+    unmount();
+
+    const onOpenChangeSpace = jest.fn();
+    const second = render(
+      <Dialog onOpenChange={onOpenChangeSpace}>
+        <DialogTrigger>
+          <span>Open</span>
+        </DialogTrigger>
+        <DialogSurface>content</DialogSurface>
+      </Dialog>,
+    );
+    fireEvent.keyUp(second.getByText('Open'), { key: ' ' });
+    expect(onOpenChangeSpace).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ open: true }));
+  });
+
+  it('skips ARIA button enhancement with disableButtonEnhancement', () => {
+    const { getByText } = render(
+      <Dialog>
+        <DialogTrigger disableButtonEnhancement>
+          <span>Open</span>
+        </DialogTrigger>
+        <DialogSurface>content</DialogSurface>
+      </Dialog>,
+    );
+    const span = getByText('Open');
+
+    expect(span).not.toHaveAttribute('role');
+    expect(span).not.toHaveAttribute('tabindex');
+  });
+
+  it('keeps a native button child without a role and opens on click', () => {
+    const onOpenChange = jest.fn();
+    const { getByText } = render(
+      <Dialog onOpenChange={onOpenChange}>
+        <DialogTrigger>
+          <button>Open</button>
+        </DialogTrigger>
+        <DialogSurface>content</DialogSurface>
+      </Dialog>,
+    );
+    const button = getByText('Open');
+
+    expect(button).not.toHaveAttribute('role');
+    fireEvent.click(button);
+    expect(onOpenChange).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ open: true }));
+  });
+});

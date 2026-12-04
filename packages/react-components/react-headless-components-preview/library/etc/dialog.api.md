@@ -176,6 +176,7 @@ export type DialogTriggerAction = 'open' | 'close';
 // @public (undocumented)
 export type DialogTriggerProps = TriggerProps & {
     action?: DialogTriggerAction;
+    disableButtonEnhancement?: boolean;
 };
 
 // @public (undocumented)
