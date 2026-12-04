@@ -112,6 +112,22 @@ describe('OverlayDrawer', () => {
     expect(result.getByText('Drawer body')).toBeInTheDocument();
     expect(result.getByText('Drawer footer')).toBeInTheDocument();
   });
+
+  it('keeps the heading id equal to the surface aria-labelledby when a custom heading id is passed', () => {
+    const result = render(
+      <OverlayDrawer open>
+        <DrawerHeader>
+          <DrawerHeaderTitle heading={{ id: 'custom' }}>Drawer title</DrawerHeaderTitle>
+        </DrawerHeader>
+      </OverlayDrawer>,
+    );
+
+    const drawer = result.getByRole('dialog', { name: 'Drawer title' });
+    const title = result.getByRole('heading', { name: 'Drawer title' });
+
+    expect(title.getAttribute('id')).toBeTruthy();
+    expect(drawer).toHaveAttribute('aria-labelledby', title.getAttribute('id'));
+  });
 });
 
 describe('InlineDrawer', () => {

@@ -141,6 +141,11 @@ export type InlineDrawerState = InlineDrawerBaseState & {
 export const OverlayDrawer: ForwardRefComponent<OverlayDrawerProps>;
 
 // @public (undocumented)
+export type OverlayDrawerInternalSlots = OverlayDrawerSlots & {
+    dialog: NonNullable<Slot<DialogProps>>;
+};
+
+// @public (undocumented)
 export type OverlayDrawerProps = ComponentProps<OverlayDrawerSlots> & Pick<OverlayDrawerProps_2, 'position'> & Pick<DialogProps, 'open' | 'modalType' | 'onOpenChange' | 'unmountOnClose'>;
 
 // @public (undocumented)

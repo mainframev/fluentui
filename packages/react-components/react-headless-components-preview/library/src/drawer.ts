@@ -8,7 +8,12 @@ export {
 export type { DrawerContextValue } from '@fluentui/react-drawer';
 
 export { OverlayDrawer, renderOverlayDrawer, useOverlayDrawer } from './components/Drawer';
-export type { OverlayDrawerProps, OverlayDrawerSlots, OverlayDrawerState } from './components/Drawer';
+export type {
+  OverlayDrawerInternalSlots,
+  OverlayDrawerProps,
+  OverlayDrawerSlots,
+  OverlayDrawerState,
+} from './components/Drawer';
 
 export { InlineDrawer, renderInlineDrawer, useInlineDrawer } from './components/Drawer';
 export type { InlineDrawerProps, InlineDrawerSlots, InlineDrawerState } from './components/Drawer';

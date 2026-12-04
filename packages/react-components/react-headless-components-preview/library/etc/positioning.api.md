@@ -72,8 +72,8 @@ export const POSITIONS: {
     readonly after: "after";
 };
 
-// @public (undocumented)
-export const resolvePositioningShorthand: ResolvePositioningShorthand;
+// @public
+export const resolvePositioningShorthand: (shorthand: PositioningShorthand | undefined | null) => Readonly<PositioningProps>;
 
 // @public
 export function usePositioning(options: PositioningProps & PositioningOptions): UsePositioningReturn;
