@@ -11,6 +11,12 @@ export type DialogTriggerProps = TriggerProps & {
    * If `DialogTrigger` is inside `DialogSurface` it defaults to `'close'`.
    */
   action?: DialogTriggerAction;
+
+  /**
+   * Disable ARIA button enhancement on the trigger.
+   * @default false
+   */
+  disableButtonEnhancement?: boolean;
 };
 
 export type DialogTriggerState = {
