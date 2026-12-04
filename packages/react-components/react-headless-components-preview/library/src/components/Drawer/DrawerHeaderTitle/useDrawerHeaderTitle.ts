@@ -1,7 +1,7 @@
 'use client';
 
 import type * as React from 'react';
-import { useDrawerHeaderTitle_unstable } from '@fluentui/react-drawer';
+import { slot } from '@fluentui/react-utilities';
 
 import { useDialogContext } from '../../Dialog';
 import type { DrawerHeaderTitleProps, DrawerHeaderTitleState } from './DrawerHeaderTitle.types';
@@ -13,12 +13,40 @@ export const useDrawerHeaderTitle = (
   props: DrawerHeaderTitleProps,
   ref: React.Ref<HTMLDivElement>,
 ): DrawerHeaderTitleState => {
-  const state = useDrawerHeaderTitle_unstable(props, ref);
-  const { dialogTitleId } = useDialogContext();
+  // `children` stays in `rest` so a root render function still reaches the root slot.
+  const { heading, action, ...rest } = props;
+  const { children } = props;
+  const { dialogTitleId: headingId } = useDialogContext();
 
-  if (state.heading && dialogTitleId) {
-    // eslint-disable-next-line react-hooks/immutability
-    state.heading.id = dialogTitleId;
+  const state: DrawerHeaderTitleState = {
+    components: {
+      root: 'div',
+      heading: 'h2',
+      action: 'div',
+    },
+
+    root: slot.always(
+      {
+        ref,
+        ...rest,
+      },
+      { elementType: 'div' },
+    ),
+    heading: slot.optional(heading, {
+      defaultProps: {
+        children,
+      },
+      renderByDefault: true,
+      elementType: 'h2',
+    }),
+    action: slot.optional(action, {
+      elementType: 'div',
+    }),
+  };
+
+  // Inside a Dialog the heading id must match `dialogTitleId`, so the surface's `aria-labelledby` doesn't dangle.
+  if (state.heading && headingId) {
+    state.heading.id = headingId;
   }
 
   return state;

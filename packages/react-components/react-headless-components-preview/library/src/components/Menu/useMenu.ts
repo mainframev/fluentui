@@ -12,6 +12,7 @@ import {
 } from '@fluentui/react-utilities';
 import { useFluent_unstable as useFluent } from '@fluentui/react-shared-contexts';
 import { MENU_ENTER_EVENT } from '@fluentui/react-menu';
+import { createVirtualElementFromClick } from '@fluentui/react-positioning';
 import type {
   PositioningShorthandValue,
   PositioningVirtualElement,
@@ -170,19 +171,6 @@ const useContextTargetState = (): [PositioningVirtualElement | undefined, SetVir
   });
 
   return [virtualElement, setContextTarget];
-};
-
-const createVirtualElementFromClick = (nativeEvent: MouseEvent): PositioningVirtualElement => {
-  const left = nativeEvent.clientX;
-  const top = nativeEvent.clientY;
-  const right = left + 1;
-  const bottom = top + 1;
-
-  return {
-    getBoundingClientRect() {
-      return { left, top, right, bottom, x: left, y: top, height: 1, width: 1 };
-    },
-  };
 };
 
 const useMenuSelectableState = (

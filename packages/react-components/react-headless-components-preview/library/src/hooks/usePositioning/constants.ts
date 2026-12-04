@@ -1,5 +1,3 @@
-export const GAP = 8;
-
 export const ABOVE = 'above';
 export const BELOW = 'below';
 export const BEFORE = 'before';

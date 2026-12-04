@@ -1,0 +1,6 @@
+{
+  "type": "patch",
+  "comment": "fix: Popover openOnContext anchors to the cursor; Drawer and positioning drop copies of v9 internals",
+  "packageName": "@fluentui/react-headless-components-preview",
+  "email": "vgenaev@gmail.com"
+}

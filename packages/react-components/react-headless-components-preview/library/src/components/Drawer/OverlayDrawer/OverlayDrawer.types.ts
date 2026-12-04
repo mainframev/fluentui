@@ -10,7 +10,7 @@ export type OverlayDrawerSlots = {
   root: Slot<DialogSurfaceProps>;
 };
 
-type OverlayDrawerInternalSlots = OverlayDrawerSlots & {
+export type OverlayDrawerInternalSlots = OverlayDrawerSlots & {
   /**
    * Slot for the dialog component that wraps the drawer.
    */

@@ -1,12 +1,7 @@
+import { resolvePositioningShorthand as resolveV9PositioningShorthand } from '@fluentui/react-positioning';
 import type { PositioningProps, PositioningShorthand } from './types';
 
-type ResolvePositioningShorthand = (shorthand: PositioningShorthand | undefined | null) => Readonly<PositioningProps>;
-
-export const resolvePositioningShorthand: ResolvePositioningShorthand = shorthand => {
-  if (typeof shorthand !== 'string') {
-    return shorthand ?? {};
-  }
-
-  const [position, align = 'center'] = shorthand.split('-');
-  return { position, align } as PositioningProps;
-};
+/** Resolves a positioning shorthand; unknown strings resolve to `{}`. */
+export const resolvePositioningShorthand = (
+  shorthand: PositioningShorthand | undefined | null,
+): Readonly<PositioningProps> => resolveV9PositioningShorthand(shorthand) ?? {};
