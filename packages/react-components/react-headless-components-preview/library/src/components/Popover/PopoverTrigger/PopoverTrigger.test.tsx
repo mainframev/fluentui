@@ -134,7 +134,7 @@ describe('PopoverTrigger', () => {
       const onOpenChange = jest.fn();
       const { getByText } = renderContext(onOpenChange);
 
-      fireEvent.contextMenu(getByText('Trigger'), { button: 2 });
+      fireEvent.contextMenu(getByText('Trigger'), { button: 2, buttons: 2 });
       expect(onOpenChange).not.toHaveBeenCalled();
 
       fireEvent.pointerUp(document);
@@ -142,12 +142,25 @@ describe('PopoverTrigger', () => {
       expect(onOpenChange).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ open: true }));
     });
 
+    it('opens immediately when contextmenu fires after the button is released (Windows order)', () => {
+      const onOpenChange = jest.fn();
+      const { getByText } = renderContext(onOpenChange);
+
+      fireEvent.pointerUp(document);
+      fireEvent.contextMenu(getByText('Trigger'), { button: 2, buttons: 0 });
+      expect(onOpenChange).toHaveBeenCalledTimes(1);
+      expect(onOpenChange).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ open: true }));
+
+      fireEvent.pointerUp(document);
+      expect(onOpenChange).toHaveBeenCalledTimes(1);
+    });
+
     it('keeps at most one pending pointerup listener', () => {
       const onOpenChange = jest.fn();
       const { getByText } = renderContext(onOpenChange);
 
-      fireEvent.contextMenu(getByText('Trigger'), { button: 2 });
-      fireEvent.contextMenu(getByText('Trigger'), { button: 2 });
+      fireEvent.contextMenu(getByText('Trigger'), { button: 2, buttons: 2 });
+      fireEvent.contextMenu(getByText('Trigger'), { button: 2, buttons: 2 });
       fireEvent.pointerUp(document);
 
       expect(onOpenChange).toHaveBeenCalledTimes(1);
@@ -157,7 +170,7 @@ describe('PopoverTrigger', () => {
       const onOpenChange = jest.fn();
       const { getByText, unmount } = renderContext(onOpenChange);
 
-      fireEvent.contextMenu(getByText('Trigger'), { button: 2 });
+      fireEvent.contextMenu(getByText('Trigger'), { button: 2, buttons: 2 });
       unmount();
       fireEvent.pointerUp(document);
 

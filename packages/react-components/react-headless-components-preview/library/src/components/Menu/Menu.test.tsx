@@ -778,4 +778,79 @@ describe('Menu', () => {
       });
     });
   });
+
+  describe('openOnContext', () => {
+    const renderContext = (onOpenChange: jest.Mock) =>
+      render(
+        <Menu openOnContext onOpenChange={onOpenChange}>
+          <MenuTrigger>
+            <div>Trigger</div>
+          </MenuTrigger>
+          <MenuPopover>
+            <MenuList>
+              <MenuItem>Item</MenuItem>
+            </MenuList>
+          </MenuPopover>
+        </Menu>,
+      );
+
+    const expectOpened = (onOpenChange: jest.Mock) => {
+      expect(onOpenChange).toHaveBeenCalledTimes(1);
+      expect(onOpenChange).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ open: true }));
+    };
+
+    it('opens immediately from a keyboard contextmenu', () => {
+      const onOpenChange = jest.fn();
+      const { getByText } = renderContext(onOpenChange);
+
+      fireEvent.contextMenu(getByText('Trigger'), { button: 0 });
+
+      expectOpened(onOpenChange);
+    });
+
+    it('waits for pointerup after a right-click contextmenu', () => {
+      const onOpenChange = jest.fn();
+      const { getByText } = renderContext(onOpenChange);
+
+      fireEvent.contextMenu(getByText('Trigger'), { button: 2, buttons: 2 });
+      expect(onOpenChange).not.toHaveBeenCalled();
+
+      fireEvent.pointerUp(document);
+      expectOpened(onOpenChange);
+    });
+
+    it('opens immediately when contextmenu fires after the button is released (Windows order)', () => {
+      const onOpenChange = jest.fn();
+      const { getByText } = renderContext(onOpenChange);
+
+      fireEvent.pointerUp(document);
+      fireEvent.contextMenu(getByText('Trigger'), { button: 2, buttons: 0 });
+      expectOpened(onOpenChange);
+
+      fireEvent.pointerUp(document);
+      expect(onOpenChange).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps at most one pending pointerup listener', () => {
+      const onOpenChange = jest.fn();
+      const { getByText } = renderContext(onOpenChange);
+
+      fireEvent.contextMenu(getByText('Trigger'), { button: 2, buttons: 2 });
+      fireEvent.contextMenu(getByText('Trigger'), { button: 2, buttons: 2 });
+      fireEvent.pointerUp(document);
+
+      expectOpened(onOpenChange);
+    });
+
+    it('drops the pending pointerup listener on unmount', () => {
+      const onOpenChange = jest.fn();
+      const { getByText, unmount } = renderContext(onOpenChange);
+
+      fireEvent.contextMenu(getByText('Trigger'), { button: 2, buttons: 2 });
+      unmount();
+      fireEvent.pointerUp(document);
+
+      expect(onOpenChange).not.toHaveBeenCalled();
+    });
+  });
 });

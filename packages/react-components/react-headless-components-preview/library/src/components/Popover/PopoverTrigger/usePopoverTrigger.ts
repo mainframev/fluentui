@@ -49,13 +49,15 @@ export const usePopoverTrigger = (props: PopoverTriggerProps): PopoverTriggerSta
     pendingPointerUpRef.current?.();
     pendingPointerUpRef.current = undefined;
 
-    // Keyboard context menus (Menu key, Shift+F10) have no trailing pointerup.
-    if (e.button !== 2) {
+    // Keyboard context menus (Menu key, Shift+F10) and platforms that fire `contextmenu` after the button is released
+    // (Windows) have no trailing pointerup: open now. While the secondary button is still down (macOS, Linux), wait for
+    // its pointerup so popover="auto" light dismiss doesn't treat it as an outside click.
+    // eslint-disable-next-line no-bitwise -- `buttons` is a bitmask; 2 is the secondary button
+    if (e.button !== 2 || (e.buttons & 2) === 0) {
       setOpen(nativeEvent, true);
       return;
     }
 
-    // Defer to trailing `pointerup` so popover="auto" light-dismiss doesn't treat it as outside-click.
     const onPointerUp = () => {
       pendingPointerUpRef.current = undefined;
       setOpen(nativeEvent, true);
