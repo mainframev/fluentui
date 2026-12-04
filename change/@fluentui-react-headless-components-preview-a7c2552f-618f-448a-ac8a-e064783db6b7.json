@@ -1,0 +1,6 @@
+{
+  "type": "patch",
+  "comment": "fix: open openOnContext Menu and Popover on platforms that fire contextmenu after pointerup, and keep one pending Menu listener",
+  "packageName": "@fluentui/react-headless-components-preview",
+  "email": "vgenaev@gmail.com"
+}

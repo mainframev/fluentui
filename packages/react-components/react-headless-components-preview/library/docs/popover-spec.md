@@ -229,22 +229,23 @@ The surface is rendered with `popover="auto"`, so the **browser owns light dismi
 | Click trigger            | `PopoverTrigger`'s cloned `onClick` calls `toggleOpen` → `setOpen(true)`.                                                                                                                                                           |
 | Keyboard (Enter / Space) | `useARIAButtonProps` synthesizes a click for non-`<button>` triggers; native buttons activate normally.                                                                                                                             |
 | Hover                    | `openOnHover={true}` → `mouseenter` on trigger or surface calls `setOpen(true)`. Closing waits `mouseLeaveDelay` ms.                                                                                                                |
-| Context menu             | `openOnContext={true}` → `contextmenu` on trigger defers to the trailing `pointerup` (see [Context-menu open deferral](#context-menu-open-deferral)), then calls `setOpen(true)` and stores the cursor `{x, y}` as `contextTarget`. |
+| Context menu             | `openOnContext={true}` → `contextmenu` on trigger defers to the trailing `pointerup` while the secondary button is still held (macOS, Linux; see [Context-menu open deferral](#context-menu-open-deferral)), and opens synchronously otherwise (keyboard, Windows), calling `setOpen(true)` and stores the cursor `{x, y}` as `contextTarget`. |
 | Programmatic             | Consumer sets `open={true}` or uses `defaultOpen` / `positioningRef.setTarget`.                                                                                                                                                     |
 
 When `open` flips to `true`, `usePopover` calls `surface.showModal()` if `inertTrapFocus` is set (modal `<dialog>` semantics: focus trap, autofocus, inert backdrop, spec-mandated focus restoration on close), or `surface.showPopover()` otherwise (non-modal popover with browser-managed light dismiss). When `open` flips to `false`, the trap path additionally calls `dialog.close()` while the element is still connected so the browser runs its native close-the-dialog focus restoration.
 
 #### Context-menu open deferral
 
-`openOnContext` cannot call `setOpen(true)` synchronously from the `contextmenu` handler. The right-click sequence (`pointerdown` → `contextmenu` → `pointerup` → `auxclick`, plus on some platforms a synthetic `click`) is not finished when `contextmenu` fires. Because the surface is rendered with `popover="auto"` and is opened **imperatively** via `showPopover()` — i.e. without an invoker association (no `popovertarget` attribute on the trigger) — trailing pointer/click events that arrive after opening can be treated by the browser's light-dismiss algorithm as outside-clicks. The browser then fires `toggle({ newState: 'closed' })` and the surface snaps shut immediately after opening.
+While the secondary button is still held, `openOnContext` cannot call `setOpen(true)` synchronously from the `contextmenu` handler. On macOS and Linux the right-click sequence (`pointerdown` → `contextmenu` → `pointerup` → `auxclick`, plus on some platforms a synthetic `click`) is not finished when `contextmenu` fires (`event.buttons & 2` is non-zero). Because the surface is rendered with `popover="auto"` and is opened **imperatively** via `showPopover()` — i.e. without an invoker association (no `popovertarget` attribute on the trigger) — trailing pointer/click events that arrive after opening can be treated by the browser's light-dismiss algorithm as outside-clicks. The browser then fires `toggle({ newState: 'closed' })` and the surface snaps shut immediately after opening.
 
 To avoid this, `PopoverTrigger`'s `onContextMenu` handler:
 
 1. Calls `e.preventDefault()` to suppress the native menu.
-2. Registers a one-shot capture-phase `pointerup` listener on `targetDocument`.
-3. When that `pointerup` listener fires, it calls `setOpen(nativeEvent, true)` synchronously so the open is committed after the `contextmenu` event itself, rather than during it.
+2. Removes any still-pending `pointerup` listener from an earlier right-click, so at most one deferred listener is pending. The pending listener is also removed on unmount.
+3. If the event is a keyboard context menu (`button !== 2`) or the secondary button is already released (`buttons & 2` is 0, as on Windows where the order is `pointerdown` → `pointerup` → `contextmenu`), calls `setOpen(nativeEvent, true)` immediately; no trailing pointer events remain.
+4. Otherwise registers a one-shot capture-phase `pointerup` listener on `targetDocument`. When it fires, it calls `setOpen(nativeEvent, true)` so the open is committed after the `contextmenu` event itself, rather than during it.
 
-This implementation defers opening until `pointerup`, which avoids opening during the `contextmenu` event. A future iteration that adopts `popovertarget` invoker association on the trigger could let us simplify this path further, since the browser would then recognize the trigger's events as belonging to the popover.
+`MenuTrigger` follows the same rules. The deferral avoids opening during the `contextmenu` event while the button is down. A future iteration that adopts `popovertarget` invoker association on the trigger could let us simplify this path further, since the browser would then recognize the trigger's events as belonging to the popover.
 
 ### Dismiss paths (browser-driven, then mirrored)
 

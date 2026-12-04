@@ -44,6 +44,9 @@ export const useMenuTrigger = (props: MenuTriggerProps): MenuTriggerState => {
   const setOpen = useMenuContext(ctx => ctx.setOpen);
   const { targetDocument } = useFluent();
 
+  const pendingPointerUpRef = React.useRef<(() => void) | undefined>(undefined);
+  React.useEffect(() => () => pendingPointerUpRef.current?.(), []);
+
   if (!baseState.children || !React.isValidElement(baseState.children)) {
     return baseState;
   }
@@ -66,6 +69,9 @@ export const useMenuTrigger = (props: MenuTriggerProps): MenuTriggerState => {
 
       event.preventDefault();
       const nativeEvent = event.nativeEvent;
+      pendingPointerUpRef.current?.();
+      pendingPointerUpRef.current = undefined;
+
       const fire = () =>
         setOpen(nativeEvent as unknown as React.MouseEvent<HTMLElement>, {
           open: true,
@@ -73,12 +79,22 @@ export const useMenuTrigger = (props: MenuTriggerProps): MenuTriggerState => {
           event: nativeEvent as unknown as React.MouseEvent<HTMLElement>,
         });
 
-      if (event.button !== 2) {
+      // Keyboard context menus (Menu key, Shift+F10) and platforms that fire `contextmenu` after the button is released
+      // (Windows) have no trailing pointerup: open now. While the secondary button is still down (macOS, Linux), wait for
+      // its pointerup so popover="auto" light dismiss doesn't treat it as an outside click.
+      // eslint-disable-next-line no-bitwise -- `buttons` is a bitmask; 2 is the secondary button
+      if (event.button !== 2 || (event.buttons & 2) === 0) {
         fire();
         return;
       }
 
-      targetDocument.addEventListener('pointerup', fire, { once: true, capture: true });
+      const onPointerUp = () => {
+        pendingPointerUpRef.current = undefined;
+        fire();
+      };
+      targetDocument.addEventListener('pointerup', onPointerUp, { once: true, capture: true });
+      pendingPointerUpRef.current = () =>
+        targetDocument.removeEventListener('pointerup', onPointerUp, { capture: true });
     };
   }
 
