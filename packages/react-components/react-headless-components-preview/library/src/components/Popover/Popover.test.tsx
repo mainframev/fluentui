@@ -2,13 +2,44 @@ import * as React from 'react';
 import { createPortal } from 'react-dom';
 import { render, fireEvent, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { createPositionManager } from '@fluentui/react-positioning';
 import { Popover } from './Popover';
 import { PopoverTrigger } from './PopoverTrigger/PopoverTrigger';
 import { PopoverSurface } from './PopoverSurface/PopoverSurface';
 import { usePopoverContext } from './popoverContext';
 import { usePopover } from './usePopover';
 
+jest.mock('@fluentui/react-positioning', () => {
+  const actual = jest.requireActual('@fluentui/react-positioning');
+  return { ...actual, createPositionManager: jest.fn(actual.createPositionManager) };
+});
+
+const createPositionManagerMock = createPositionManager as jest.Mock;
+
 describe('Popover', () => {
+  describe('openOnContext', () => {
+    beforeEach(() => {
+      createPositionManagerMock.mockClear();
+    });
+
+    it('anchors the surface to the cursor position of the contextmenu event', async () => {
+      const { getByText } = render(
+        <Popover openOnContext>
+          <PopoverTrigger>
+            <button>Trigger</button>
+          </PopoverTrigger>
+          <PopoverSurface>Content</PopoverSurface>
+        </Popover>,
+      );
+
+      fireEvent.contextMenu(getByText('Trigger'), { button: 0, clientX: 40, clientY: 60 });
+
+      await waitFor(() => expect(createPositionManagerMock).toHaveBeenCalled());
+      const { target } = createPositionManagerMock.mock.calls[createPositionManagerMock.mock.calls.length - 1][0];
+      expect(target.getBoundingClientRect()).toMatchObject({ left: 40, top: 60, right: 41, bottom: 61 });
+    });
+  });
+
   it('ignores the removed trapFocus prop and opens non-modally', () => {
     const showModal = jest.spyOn(HTMLDialogElement.prototype, 'showModal');
     try {

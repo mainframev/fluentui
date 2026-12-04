@@ -3,6 +3,7 @@
 import * as React from 'react';
 import { useControllableState, useEventCallback, useId, useTimeout } from '@fluentui/react-utilities';
 import { usePositioning, resolvePositioningShorthand } from '../../hooks';
+import type { PositioningVirtualElement } from '../../hooks';
 import { useDialogLayerOpenState, useLayerPresence } from '../../hooks/top-layer';
 import type { PopoverProps, PopoverState, PopoverContextValues, OpenPopoverEvents } from './Popover.types';
 
@@ -77,7 +78,22 @@ export const usePopover = (props: PopoverProps): PopoverState => {
   const generatedSurfaceId = useId('fui-popover-surface-');
   const surfaceId = props.id ?? generatedSurfaceId;
 
-  const positioning = usePositioning(resolvePositioningShorthand(props.positioning));
+  // Memoized on `contextTarget`, so positioning doesn't re-run on every render.
+  const contextVirtualTarget = React.useMemo<PositioningVirtualElement | undefined>(() => {
+    if (!contextTarget) {
+      return undefined;
+    }
+    const { x, y } = contextTarget;
+    return {
+      getBoundingClientRect: () => ({ left: x, top: y, right: x + 1, bottom: y + 1, x, y, width: 1, height: 1 }),
+    };
+  }, [contextTarget]);
+
+  // The consumer's `positioning.target` wins because it's spread last.
+  const positioning = usePositioning({
+    target: openOnContext ? contextVirtualTarget : undefined,
+    ...resolvePositioningShorthand(props.positioning),
+  });
 
   // Turning `inertTrapFocus` off while open applies on the next open, so the surface keeps its modal semantics until then.
   const [modalWhileOpen, setModalWhileOpen] = React.useState(open && inertTrapFocus);
