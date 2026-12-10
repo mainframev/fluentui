@@ -11,6 +11,7 @@ import type { Margin } from '@fluentui/chart-utilities';
 import type { PositioningShorthand } from '@fluentui/react-positioning';
 import * as React_2 from 'react';
 import type { Ref } from 'react';
+import type { RefAttributes } from '@fluentui/react-utilities';
 import type { SankeyGraph } from 'd3-sankey';
 import type { SankeyLayout } from 'd3-sankey';
 import type { SankeyLink } from 'd3-sankey';
@@ -237,7 +238,7 @@ export interface CartesianChartProps {
     strokeWidth?: number;
     styles?: CartesianChartStyles;
     svgProps?: React_2.SVGProps<SVGSVGElement>;
-    tickFormat?: string;
+    tickFormat?: string | ((value: number | Date) => string);
     tickPadding?: number;
     tickValues?: number[] | Date[] | string[] | undefined;
     timeFormatLocale?: TimeLocaleDefinition;
@@ -713,7 +714,7 @@ export const DataVizPalette: {
 export const DeclarativeChart: React_2.FunctionComponent<DeclarativeChartProps>;
 
 // @public
-export interface DeclarativeChartProps extends React_2.RefAttributes<HTMLDivElement> {
+export interface DeclarativeChartProps extends RefAttributes<HTMLDivElement> {
     chartSchema: Schema;
     colorwayType?: ColorwayType;
     componentRef?: React_2.Ref<IDeclarativeChart>;
@@ -795,11 +796,9 @@ export interface EventsAnnotationProps {
     strokeColor?: string;
 }
 
-// @public (undocumented)
+// @public
 export interface ExtendedSegment extends GaugeChartSegment {
-    // (undocumented)
     end: number;
-    // (undocumented)
     start: number;
 }
 
@@ -896,6 +895,21 @@ export interface GanttChartStyles extends CartesianChartStyles {
 export const GaugeChart: React_2.FunctionComponent<GaugeChartProps>;
 
 // @public
+export interface GaugeChartCalloutData {
+    chartTitle?: string;
+    chartValue: number;
+    chartValueLabel: string;
+    legend: string;
+    maxValue: number;
+    minValue: number;
+    segments?: GaugeChartCalloutSegment[];
+    segmentValues: YValueHover[];
+}
+
+// @public @deprecated
+export type GaugeChartCalloutSegment = ExtendedSegment;
+
+// @public
 export interface GaugeChartProps {
     calloutProps?: Partial<ChartPopoverProps>;
     chartTitle?: string;
@@ -912,6 +926,7 @@ export interface GaugeChartProps {
     legendProps?: Partial<LegendsProps>;
     maxValue?: number;
     minValue?: number;
+    onRenderCallout?: RenderFunction<GaugeChartCalloutData>;
     roundCorners?: boolean;
     segments: GaugeChartSegment[];
     styles?: GaugeChartStyles;
@@ -972,6 +987,9 @@ export const getColorFromToken: (token: string, isDarkTheme?: boolean) => string
 
 // @public (undocumented)
 export function getContrastTextColor(backgroundColor: string, isDarkTheme?: boolean): string;
+
+// @public
+export const getGaugeChartSegmentLabel: (segment: ExtendedSegment, minValue: number, maxValue: number, variant: GaugeChartVariant | undefined, chartValueFormat: GaugeChartProps["chartValueFormat"], isAriaLabel?: boolean) => string;
 
 // @public (undocumented)
 export const getInvertedTextColor: (color: string, isDarkTheme?: boolean) => string;
@@ -1037,7 +1055,7 @@ export interface GVBarChartSeriesPoint {
     yAxisCalloutData?: string;
 }
 
-// @public (undocumented)
+// @public @deprecated
 export interface GVDataPoint {
     [key: string]: number | string;
 }
@@ -1047,7 +1065,7 @@ export interface GVForBarChart {
     [key: string]: GVBarChartSeriesPoint;
 }
 
-// @public (undocumented)
+// @public @deprecated
 export interface GVSingleDataPoint {
     [key: string]: GVDataPoint;
 }
@@ -1109,7 +1127,7 @@ export interface HeatMapChartStyles extends CartesianChartStyles {
 export const HorizontalBarChart: React_2.FunctionComponent<HorizontalBarChartProps>;
 
 // @public
-export interface HorizontalBarChartProps extends React_2.RefAttributes<HTMLDivElement> {
+export interface HorizontalBarChartProps extends RefAttributes<HTMLDivElement> {
     barHeight?: number;
     calloutProps?: ChartPopoverProps;
     calloutPropsPerDataPoint?: (dataPointCalloutProps: ChartDataPoint) => ChartPopoverProps;
@@ -1488,6 +1506,7 @@ export interface ModifiedCartesianChartProps extends CartesianChartProps {
     isCalloutForStack?: boolean;
     legendBars: JSXElement | null;
     maxOfYVal?: number;
+    onChartBlur?: () => void;
     onChartMouseLeave?: () => void;
     points: any;
     showRoundOffXTickValues?: boolean;
@@ -1496,7 +1515,7 @@ export interface ModifiedCartesianChartProps extends CartesianChartProps {
     stringDatasetForYAxisDomain?: string[];
     tickParams?: {
         tickValues?: number[] | Date[] | string[];
-        tickFormat?: string;
+        tickFormat?: string | ((value: number | Date) => string);
     };
     xAxisInnerPadding?: number;
     xAxisOuterPadding?: number;
@@ -1809,7 +1828,7 @@ export type SNode = SankeyNode<SNodeExtra, SLinkExtra>;
 export const Sparkline: React_2.FunctionComponent<SparklineProps>;
 
 // @public
-export interface SparklineProps extends React.RefAttributes<HTMLDivElement> {
+export interface SparklineProps extends RefAttributes<HTMLDivElement> {
     className?: string;
     culture?: string;
     data?: ChartProps;

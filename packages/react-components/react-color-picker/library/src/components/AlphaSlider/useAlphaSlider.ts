@@ -1,8 +1,13 @@
 'use client';
 
 import type * as React from 'react';
-import { getPartitionedNativeProps, useId, slot } from '@fluentui/react-utilities';
-import type { AlphaSliderProps, AlphaSliderState } from './AlphaSlider.types';
+import { useId, slot } from '@fluentui/react-utilities';
+import type {
+  AlphaSliderBaseProps,
+  AlphaSliderBaseState,
+  AlphaSliderProps,
+  AlphaSliderState,
+} from './AlphaSlider.types';
 import { useAlphaSliderState_unstable } from './useAlphaSliderState';
 import { useColorPickerContextValue_unstable } from '../../contexts/colorPicker';
 
@@ -20,24 +25,37 @@ export const useAlphaSlider_unstable = (
   ref: React.Ref<HTMLInputElement>,
 ): AlphaSliderState => {
   const shapeFromContext = useColorPickerContextValue_unstable(ctx => ctx.shape);
-  const nativeProps = getPartitionedNativeProps({
-    props,
-    primarySlotTagName: 'input',
-    excludedPropNames: ['onChange', 'color'],
-  });
+  const { shape = shapeFromContext, ...baseProps } = props;
 
+  return {
+    ...useAlphaSliderBase_unstable(baseProps, ref),
+    shape,
+  };
+};
+
+export const useAlphaSliderBase_unstable = (
+  props: AlphaSliderBaseProps,
+  ref: React.Ref<HTMLInputElement>,
+): AlphaSliderBaseState => {
   const {
-    shape = shapeFromContext,
     vertical,
     // Slots
     root,
     input,
     rail,
     thumb,
+    // Root props
+    className,
+    style,
+    // Handled by useAlphaSliderState_unstable
+    color,
+    defaultColor,
+    onChange,
+    transparency,
+    ...primaryProps
   } = props;
 
-  const state: AlphaSliderState = {
-    shape,
+  const state: AlphaSliderBaseState = {
     vertical,
     components: {
       input: 'input',
@@ -46,14 +64,15 @@ export const useAlphaSlider_unstable = (
       thumb: 'div',
     },
     root: slot.always(root, {
-      defaultProps: nativeProps.root,
+      defaultProps: { className, style },
       elementType: 'div',
     }),
     input: slot.always(input, {
       defaultProps: {
         id: useId('slider-', props.id),
         ref,
-        ...nativeProps.primary,
+        'aria-orientation': vertical ? 'vertical' : 'horizontal',
+        ...primaryProps,
         type: 'range',
       },
       elementType: 'input',

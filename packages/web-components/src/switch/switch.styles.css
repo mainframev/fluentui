@@ -31,7 +31,7 @@
 :host(:active) {
   border-color: var(--colorNeutralStrokeAccessiblePressed);
 }
-:host(:disabled),
+:host(:is([disabled], :disabled)),
 :host([readonly]) {
   border: 1px solid var(--colorNeutralStrokeDisabled);
   background-color: none;
@@ -49,7 +49,7 @@
   background: var(--colorCompoundBrandBackgroundPressed);
   border-color: var(--colorCompoundBrandBackgroundPressed);
 }
-:host(:state(checked):disabled) {
+:host(:state(checked):is([disabled], :disabled)) {
   background: var(--colorNeutralBackgroundDisabled);
   border-color: var(--colorNeutralStrokeDisabled);
 }
@@ -79,11 +79,11 @@
 :host(:active) .checked-indicator {
   background-color: var(--colorNeutralForeground3Pressed);
 }
-:host(:disabled) .checked-indicator,
+:host(:is([disabled], :disabled)) .checked-indicator,
 :host([readonly]) .checked-indicator {
   background: var(--colorNeutralForegroundDisabled);
 }
-:host(:state(checked):disabled) .checked-indicator {
+:host(:state(checked):is([disabled], :disabled)) .checked-indicator {
   background: var(--colorNeutralForegroundDisabled);
 }
 
@@ -111,15 +111,15 @@
   .checked-indicator,
   :host(:hover) .checked-indicator,
   :host(:active) .checked-indicator {
-    background-color: ActiveCaption;
+    background-color: CanvasText;
   }
   :host(:state(checked)) .checked-indicator,
   :host(:state(checked):hover) .checked-indicator,
   :host(:state(checked):active) .checked-indicator {
-    background-color: ButtonFace;
+    background-color: HighlightText;
   }
-  :host(:disabled) .checked-indicator,
-  :host(:state(checked):disabled) .checked-indicator {
+  :host(:is([disabled], :disabled)) .checked-indicator,
+  :host(:state(checked):is([disabled], :disabled)) .checked-indicator {
     background-color: GrayText;
   }
 }

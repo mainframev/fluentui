@@ -1,26 +1,17 @@
-import type {
-  ToolbarSlots as ToolbarBaseSlots,
-  ToolbarBaseProps,
-  ToolbarContextValues as ToolbarBaseContextValues,
-  ToolbarBaseState,
+import type { ToolbarBaseState } from '@fluentui/react-toolbar';
+
+export type {
+  ToolbarSlots,
+  ToolbarBaseProps as ToolbarProps,
+  ToolbarContextValue,
+  ToolbarContextValues,
 } from '@fluentui/react-toolbar';
-
-export type ToolbarSlots = ToolbarBaseSlots;
-
-export type ToolbarProps = ToolbarBaseProps;
 
 export type ToolbarState = ToolbarBaseState & {
   root: {
     /**
-     * Data attribute set when the toolbar is vertically oriented.
+     * Data attribute with the component's orientation.
      */
-    'data-vertical'?: string;
-
-    /**
-     * Data attribute to define the focus behavior of the toolbar's children
-     */
-    focusgroup?: string;
+    'data-orientation'?: string;
   };
 };
-
-export type ToolbarContextValues = ToolbarBaseContextValues;

@@ -17,8 +17,12 @@ import {
 import descriptionMd from './MenuDescription.md';
 import bestPracticesMd from './MenuBestPractices.md';
 
+import { getBrowserSupportNotice } from '../shared/browserSupportNotice';
+
 export { Default } from './MenuDefault.stories';
+export { Scrollable } from './MenuScrollable.stories';
 export { Controlled } from './MenuControlled.stories';
+export { ShadowRootFocus } from './MenuShadowRootFocus.stories';
 export { WithDivider } from './MenuWithDivider.stories';
 export { OpenOnHover } from './MenuOpenOnHover.stories';
 export { OpenOnContext } from './MenuOpenOnContext.stories';
@@ -52,7 +56,7 @@ export default {
   parameters: {
     docs: {
       description: {
-        component: [descriptionMd, bestPracticesMd].join('\n'),
+        component: [descriptionMd, bestPracticesMd, getBrowserSupportNotice('Menu')].join('\n'),
       },
     },
   },

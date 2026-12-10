@@ -1,16 +1,16 @@
-import type { AvatarSlots as AvatarBaseSlots, AvatarBaseProps, AvatarBaseState } from '@fluentui/react-avatar';
+import type { AvatarBaseState } from '@fluentui/react-avatar';
 
-/**
- * Avatar component slots
- */
-export type AvatarSlots = AvatarBaseSlots;
+export type { AvatarBaseProps as AvatarProps, AvatarBaseSlots as AvatarSlots } from '@fluentui/react-avatar';
 
-/**
- * Avatar component props
- */
-export type AvatarProps = AvatarBaseProps;
-
-/**
- * Avatar component state
- */
-export type AvatarState = AvatarBaseState;
+export type AvatarState = AvatarBaseState & {
+  root: {
+    /**
+     * Data attribute set when the avatar is active.
+     */
+    'data-active'?: string;
+    /**
+     * Data attribute set when the avatar is inactive.
+     */
+    'data-inactive'?: string;
+  };
+};

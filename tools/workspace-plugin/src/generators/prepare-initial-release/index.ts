@@ -235,13 +235,17 @@ async function stableRelease(tree: Tree, options: NormalizedSchema & { isSplitPr
   }
 
   return (_tree: Tree) => {
-    installPackagesTask(tree, true);
+    if (!options.skipInstall) {
+      installPackagesTask(tree, true);
+    }
     generateChangefileTask(tree, newPackage.npmName, { message: 'feat: release stable', changeType: 'minor' });
     generateChangefileTask(tree, suiteNpmProjectName, {
       message: `feat: add ${newPackage.npmName} to suite`,
       changeType: 'minor',
     });
-    generateApiMarkdownTask(tree, suiteProjectName);
+    if (!options.skipGenerateApi) {
+      generateApiMarkdownTask(tree, suiteProjectName);
+    }
   };
 
   async function updateProjectsThatUsedPreviewPackage() {
@@ -444,7 +448,7 @@ function generateChangefileTask(
   projectName: string,
   options: { changeType: 'minor' | 'patch'; message: string },
 ) {
-  const cmd = `yarn change --message '${options.message}' --type ${options.changeType} --package ${projectName}`;
+  const cmd = `yarn change --message "${options.message}" --type ${options.changeType} --package ${projectName}`;
   return execSync(cmd, { cwd: workspaceRoot, stdio: 'inherit' });
 }
 

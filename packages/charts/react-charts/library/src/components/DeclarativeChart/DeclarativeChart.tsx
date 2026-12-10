@@ -44,6 +44,7 @@ import {
 } from './PlotlySchemaAdapter';
 import { getChartTitleInlineStyles } from '../../utilities/index';
 import type { ColorwayType } from './PlotlyColorAdapter';
+import { getValidFont } from '../../utilities/StyleAdapter';
 import { AnnotationOnlyChart } from '../AnnotationOnlyChart/AnnotationOnlyChart';
 import { DonutChart } from '../DonutChart/index';
 import { VerticalStackedBarChart } from '../VerticalStackedBarChart/index';
@@ -65,7 +66,7 @@ import { withResponsiveContainer } from '../ResponsiveContainer/withResponsiveCo
 import { ChartTable } from '../ChartTable/index';
 import type { LegendsProps, LegendContainer } from '../Legends/index';
 import { Legends } from '../Legends/index';
-import type { JSXElement } from '@fluentui/react-utilities/src/index';
+import type { JSXElement, RefAttributes } from '@fluentui/react-utilities';
 import { resolveCSSVariables, useRtl } from '../../utilities/index';
 import { exportChartsAsImage } from '../../utilities/image-export-utils';
 
@@ -105,7 +106,7 @@ export interface Schema {
  * DeclarativeChart props.
  * {@docCategory DeclarativeChart}
  */
-export interface DeclarativeChartProps extends React.RefAttributes<HTMLDivElement> {
+export interface DeclarativeChartProps extends RefAttributes<HTMLDivElement> {
   /**
    * The schema representing the chart data, layout and configuration
    */
@@ -472,7 +473,7 @@ export const DeclarativeChart: React.FunctionComponent<DeclarativeChartProps> = 
     [exportAsImage],
   );
 
-  const groupedTraces: Record<string, number[]> = {};
+  const groupedTraces: Record<string, number[]> = Object.create(null);
   let nonCartesianTraceCount = 0;
 
   // For annotation-only charts, create a single group entry
@@ -544,7 +545,7 @@ export const DeclarativeChart: React.FunctionComponent<DeclarativeChartProps> = 
 
   const titleObj = plotlyInputWithValidData.layout?.title;
   const chartTitle = typeof titleObj === 'string' ? titleObj : titleObj?.text ?? '';
-  const titleFont = typeof titleObj === 'object' ? titleObj?.font : undefined;
+  const titleFont = getValidFont(typeof titleObj === 'object' ? titleObj?.font : undefined);
 
   const titleStyle: React.CSSProperties = {
     ...typographyStyles.caption1,

@@ -1,14 +1,6 @@
-import type { SliderSlots as SliderBaseSlots, SliderBaseProps, SliderBaseState } from '@fluentui/react-slider';
+import type { SliderBaseState } from '@fluentui/react-slider';
 
-/**
- * Slider component slots
- */
-export type SliderSlots = SliderBaseSlots;
-
-/**
- * Slider component props
- */
-export type SliderProps = SliderBaseProps;
+export type { SliderSlots, SliderBaseProps as SliderProps } from '@fluentui/react-slider';
 
 /**
  * Slider component state
@@ -21,8 +13,8 @@ export type SliderState = SliderBaseState & {
     'data-disabled'?: string;
 
     /**
-     * Data attribute set when the slider is oriented vertically.
+     * Data attribute with the component's orientation.
      */
-    'data-vertical'?: string;
+    'data-orientation'?: string;
   };
 };

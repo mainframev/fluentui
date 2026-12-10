@@ -1,12 +1,20 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { execSync } from 'node:child_process';
 import { type ExecutorContext, type PromiseExecutor, logger, parseJson } from '@nx/devkit';
-import { Extractor, ExtractorConfig, type IConfigFile } from '@microsoft/api-extractor';
+import {
+  CompilerState,
+  ConsoleMessageId,
+  Extractor,
+  ExtractorConfig,
+  type ExtractorMessage,
+  type IConfigFile,
+} from '@microsoft/api-extractor';
 
 import type { GenerateApiExecutorSchema } from './schema';
 import type { PackageJson, TsConfig } from '../../types';
-import { measureEnd, measureStart } from '../../utils';
+import { createTsConfigWithoutPathAliases, measureEnd, measureStart } from '../../utils';
+import { assertSelfContainedDtsRollups } from './lib/dts-rollup';
 import { isCI, verboseLog } from './lib/shared';
 import { getExportSubpathConfigs } from './lib/utils';
 
@@ -28,28 +36,87 @@ export default runExecutor;
 
 export interface NormalizedOptions extends ReturnType<typeof normalizeOptions> {}
 
+type ConfigSource = { configPath: string } | { configObject: IConfigFile };
+
 async function runGenerateApi(options: NormalizedOptions, context: ExecutorContext): Promise<boolean> {
   if (!generateTypeDeclarations(options)) {
     return false;
   }
 
-  // Run primary api-extractor config
-  if (!apiExtractor({ configPath: options.config }, options, context)) {
-    return false;
+  const configSources: ConfigSource[] = [{ configPath: options.config }];
+
+  // Expand export subpaths into one api-extractor config per resolved entry
+  if (options.exportSubpaths.enabled) {
+    for (const configObject of getExportSubpathConfigs(options)) {
+      verboseLog(`Resolved api-extractor config for export subpath entry: ${configObject.mainEntryPointFilePath}`);
+      configSources.push({ configObject });
+    }
   }
 
-  // Expand export subpaths and run api-extractor for each resolved entry
-  if (options.exportSubpaths.enabled) {
-    const subpathConfigs = getExportSubpathConfigs(options);
-    for (const configObject of subpathConfigs) {
-      verboseLog(`Running api-extractor for export subpath entry: ${configObject.mainEntryPointFilePath}`);
-      if (!apiExtractor({ configObject }, options, context)) {
-        return false;
-      }
+  const extractorConfigs = configSources.map(configSource => prepareExtractorConfig(configSource, options));
+  const compilerState = createCompilerState(extractorConfigs);
+  const messageCallback = createConsoleMessageDeduper();
+
+  /**
+   * Shared across every `Extractor.invoke` of this run so that a rollup emitted by more than one entry
+   * point config is only parsed once.
+   */
+  const scannedRollupPaths = new Set<string>();
+
+  for (const [index, extractorConfig] of extractorConfigs.entries()) {
+    const invoked = invokeExtractor(
+      {
+        extractorConfig,
+        compilerState,
+        messageCallback,
+        progress: { current: index + 1, total: extractorConfigs.length },
+        scannedRollupPaths,
+      },
+      options,
+      context,
+    );
+
+    if (!invoked) {
+      return false;
     }
   }
 
   return true;
+}
+
+/**
+ * api-extractor repeats its compiler version notices on every invocation, so keep only the first of each.
+ */
+function createConsoleMessageDeduper() {
+  const dedupedMessageIds: string[] = [ConsoleMessageId.Preamble, ConsoleMessageId.CompilerVersionNotice];
+  const alreadyReported = new Set<string>();
+
+  return (message: ExtractorMessage) => {
+    if (!dedupedMessageIds.includes(message.messageId)) {
+      return;
+    }
+
+    if (alreadyReported.has(message.messageId)) {
+      message.handled = true;
+      return;
+    }
+
+    alreadyReported.add(message.messageId);
+  };
+}
+
+/**
+ * Every config compiles with the same tsconfig, so one TS program can serve all entry points
+ * instead of api-extractor creating a new one per invocation.
+ */
+function createCompilerState(extractorConfigs: ExtractorConfig[]): CompilerState {
+  const [primaryConfig, ...subpathConfigs] = extractorConfigs;
+
+  verboseLog(`Creating shared api-extractor compiler state for ${extractorConfigs.length} entry point(s)`);
+
+  return CompilerState.create(primaryConfig, {
+    additionalEntryPoints: subpathConfigs.map(config => config.mainEntryPointFilePath),
+  });
 }
 
 function normalizeOptions(schema: GenerateApiExecutorSchema, context: ExecutorContext) {
@@ -96,14 +163,9 @@ function normalizeOptions(schema: GenerateApiExecutorSchema, context: ExecutorCo
 }
 
 function generateTypeDeclarations(options: NormalizedOptions) {
-  const cmd = [
-    'tsc',
-    `-p ${options.tsConfigPathForCompilation}`,
-    '--pretty',
-    '--emitDeclarationOnly',
-    // turn off path aliases.
-    `--baseUrl ${options.projectAbsolutePath}`,
-  ].join(' ');
+  // turn off path aliases.
+  const noPathAliasesConfig = createTsConfigWithoutPathAliases(options.tsConfigPathForCompilation, 'generate-api');
+  const cmd = ['tsc', `-p ${noPathAliasesConfig.path}`, '--pretty', '--emitDeclarationOnly'].join(' ');
 
   verboseLog(`Emitting '.d.ts' files via: "${cmd}"`);
 
@@ -113,44 +175,24 @@ function generateTypeDeclarations(options: NormalizedOptions) {
   } catch (err) {
     logger.error(err);
     return false;
+  } finally {
+    noPathAliasesConfig.cleanup();
   }
 }
 
-function apiExtractor(
-  configSource: { configPath: string } | { configObject: IConfigFile },
-  options: NormalizedOptions,
-  context: ExecutorContext,
-) {
+/**
+ * Loads, parses, customizes and prepares the api-extractor config for the API Extractor API.
+ */
+function prepareExtractorConfig(configSource: ConfigSource, options: NormalizedOptions): ExtractorConfig {
   const { rawConfig, fullPath } = resolveConfigSource();
 
-  // Load,parse,customize and prepare the api-extractor.json file for API Extractor API
   customizeExtractorConfig(rawConfig);
-  const extractorConfig = ExtractorConfig.prepare({
+
+  return ExtractorConfig.prepare({
     configObject: rawConfig,
     configObjectFullPath: fullPath,
     packageJsonFullPath: options.packageJsonPath,
   });
-
-  // Invoke API Extractor
-  const extractorResult = Extractor.invoke(extractorConfig, {
-    // Equivalent to the "--local" command-line parameter
-    localBuild: options.local,
-
-    // Equivalent to the "--verbose" command-line parameter
-    showVerboseMessages: context.isVerbose,
-    showDiagnostics: options.diagnostics,
-  });
-
-  if (extractorResult.succeeded) {
-    verboseLog(`API Extractor completed successfully`);
-    return true;
-  }
-
-  logger.error(
-    `API Extractor completed with ${extractorResult.errorCount} errors` +
-      ` and ${extractorResult.warningCount} warnings`,
-  );
-  return false;
 
   /**
    * Resolves the config source into a raw IConfigFile and the full path used for token resolution.
@@ -179,6 +221,74 @@ function apiExtractor(
     });
 
     return apiExtractorConfig;
+  }
+}
+
+function invokeExtractor(
+  params: {
+    extractorConfig: ExtractorConfig;
+    compilerState: CompilerState;
+    messageCallback: (message: ExtractorMessage) => void;
+    progress: { current: number; total: number };
+    scannedRollupPaths: Set<string>;
+  },
+  options: NormalizedOptions,
+  context: ExecutorContext,
+) {
+  const { extractorConfig, compilerState, messageCallback, progress, scannedRollupPaths } = params;
+
+  logEntryPoint();
+
+  const extractorResult = Extractor.invoke(extractorConfig, {
+    compilerState,
+    messageCallback,
+
+    // Equivalent to the "--local" command-line parameter
+    localBuild: options.local,
+
+    // Equivalent to the "--verbose" command-line parameter
+    showVerboseMessages: context.isVerbose,
+    showDiagnostics: options.diagnostics,
+  });
+
+  if (!extractorResult.succeeded) {
+    // surface the actionable api-extractor diagnostics first - the rollup guard below reports a different
+    // class of problem and must not mask them
+    logger.error(
+      `API Extractor completed with ${extractorResult.errorCount} errors` +
+        ` and ${extractorResult.warningCount} warnings`,
+    );
+    return false;
+  }
+
+  verboseLog(`API Extractor completed successfully`);
+
+  return assertGeneratedRollups();
+
+  /**
+   * A `.d.ts` rollup is published as a single self contained file, so api-extractor "succeeding" is not
+   * enough - every rollup variant it emitted has to be verified to not reference unpublished modules.
+   */
+  function assertGeneratedRollups(): boolean {
+    try {
+      assertSelfContainedDtsRollups(extractorConfig, { scannedFilePaths: scannedRollupPaths });
+      return true;
+    } catch (err) {
+      logger.error(err instanceof Error ? err.message : String(err));
+      return false;
+    }
+  }
+
+  function logEntryPoint() {
+    const outputPath = extractorConfig.untrimmedFilePath || extractorConfig.mainEntryPointFilePath;
+    const label = relative(options.projectAbsolutePath, outputPath);
+
+    if (progress.total === 1) {
+      verboseLog(`Generating API for ${label}`);
+      return;
+    }
+
+    logger.info(`[${progress.current}/${progress.total}] Generating API for ${label}`);
   }
 }
 
@@ -226,10 +336,6 @@ function getTsConfigForApiExtractor(options: {
        *
        */
       paths: undefined,
-      /**
-       * Turn off path aliases.
-       */
-      baseUrl: '.',
     },
   };
 

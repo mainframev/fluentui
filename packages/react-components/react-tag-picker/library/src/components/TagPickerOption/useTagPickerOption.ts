@@ -18,7 +18,9 @@ export const useTagPickerOption_unstable = (
   props: TagPickerOptionProps,
   ref: React.Ref<HTMLDivElement>,
 ): TagPickerOptionState => {
-  const optionState = useOption_unstable(props, ref);
+  // `media` and `secondaryContent` are TagPickerOption slots: keep them out of the option root.
+  const { media, secondaryContent, ...optionProps } = props;
+  const optionState = useOption_unstable(optionProps, ref);
   const state: TagPickerOptionState = {
     components: {
       // eslint-disable-next-line @typescript-eslint/no-deprecated
@@ -26,14 +28,19 @@ export const useTagPickerOption_unstable = (
       media: 'div',
       secondaryContent: 'span',
     },
-    media: slot.optional(props.media, {
+    media: slot.optional(media, {
       elementType: 'div',
     }),
-    secondaryContent: slot.optional(props.secondaryContent, {
+    secondaryContent: slot.optional(secondaryContent, {
       elementType: 'span',
     }),
     root: slot.always(
-      { ...optionState.root, role: 'option', 'aria-checked': props['aria-checked'] },
+      {
+        ...optionState.root,
+        role: 'option',
+        'aria-selected': props['aria-selected'] ?? optionState.selected,
+        'aria-checked': props['aria-checked'],
+      },
       {
         elementType: 'div',
       },

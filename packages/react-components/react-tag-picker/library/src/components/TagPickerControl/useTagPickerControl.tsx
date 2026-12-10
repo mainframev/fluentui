@@ -2,22 +2,21 @@
 
 import * as React from 'react';
 import type { ExtractSlotProps, Slot } from '@fluentui/react-utilities';
-import {
-  elementContains,
-  getIntrinsicElementProps,
-  slot,
-  useEventCallback,
-  useId,
-  useMergedRefs,
-} from '@fluentui/react-utilities';
+import { elementContains, slot, useEventCallback, useId, useMergedRefs } from '@fluentui/react-utilities';
 import { useFluent_unstable } from '@fluentui/react-shared-contexts';
-import type { TagPickerControlBaseState, TagPickerControlProps, TagPickerControlState } from './TagPickerControl.types';
-import { useTagPickerContext_unstable } from '../../contexts/TagPickerContext';
-import { ChevronDownRegular } from '@fluentui/react-icons';
-import { useResizeObserverRef } from '../../utils/useResizeObserverRef';
-import { tagPickerControlAsideWidthToken } from './useTagPickerControlStyles.styles';
 import { useFieldContext_unstable } from '@fluentui/react-field';
+import { ChevronDownRegular } from '@fluentui/react-icons';
+
+import type {
+  TagPickerControlBaseProps,
+  TagPickerControlBaseState,
+  TagPickerControlProps,
+  TagPickerControlState,
+} from './TagPickerControl.types';
+import { tagPickerControlAsideWidthToken } from './useTagPickerControlStyles.styles';
+import { useTagPickerContext_unstable } from '../../contexts/TagPickerContext';
 import { useExpandLabel } from '../../utils/useExpandLabel';
+import { useResizeObserverRef } from '../../utils/useResizeObserverRef';
 
 /**
  * Create the base state required to render TagPickerControl, without design-only state.
@@ -26,9 +25,18 @@ import { useExpandLabel } from '../../utils/useExpandLabel';
  * @param ref - reference to root HTMLDivElement of TagPickerControl
  */
 export const useTagPickerControlBase_unstable = (
-  props: TagPickerControlProps,
+  props: TagPickerControlBaseProps,
   ref: React.Ref<HTMLDivElement>,
 ): TagPickerControlBaseState => {
+  const {
+    toggleOn = 'mousedown',
+    expandIcon: expandIconProp,
+    secondaryAction: secondaryActionProp,
+    // the root always renders its own children
+    dangerouslySetInnerHTML: _dangerouslySetInnerHTML,
+    ...rest
+  } = props;
+  const pendingOpen = React.useRef<boolean | undefined>(undefined);
   const targetRef = useTagPickerContext_unstable(ctx => ctx.targetRef);
   const triggerRef = useTagPickerContext_unstable(ctx => ctx.triggerRef);
   const tagPickerGroupRef = useTagPickerContext_unstable(ctx => ctx.tagPickerGroupRef);
@@ -40,15 +48,13 @@ export const useTagPickerControlBase_unstable = (
   const invalid = useFieldContext_unstable()?.validationState === 'error';
   const noPopover = useTagPickerContext_unstable(ctx => ctx.noPopover ?? false);
 
-  const { targetDocument } = useFluent_unstable();
   const tagPickerId = useId('tagPicker-');
-  const rafIdRef = React.useRef<number | null>(null);
 
   const innerRef = React.useRef<HTMLDivElement>(null);
   const expandIconRef = React.useRef<HTMLSpanElement>(null);
   const asideRef = React.useRef<HTMLSpanElement>(null);
 
-  const secondaryAction = slot.optional(props.secondaryAction, {
+  const secondaryAction = slot.optional(secondaryActionProp, {
     elementType: 'span',
   });
   const secondaryActionRef = useMergedRefs(secondaryInnerActionRef, secondaryAction?.ref);
@@ -56,12 +62,10 @@ export const useTagPickerControlBase_unstable = (
     secondaryAction.ref = secondaryActionRef;
   }
 
-  const expandIcon = slot.optional(props.expandIcon, {
-    renderByDefault: !noPopover,
+  const expandIcon = slot.optional(expandIconProp, {
     defaultProps: {
       'aria-expanded': open,
       'aria-disabled': disabled ? 'true' : undefined,
-      children: <ChevronDownRegular />,
       role: 'button',
     },
     elementType: 'span',
@@ -72,29 +76,24 @@ export const useTagPickerControlBase_unstable = (
     expandIcon.ref = expandIconMergeRef;
   }
 
-  const observerRef = useResizeObserverRef<HTMLSpanElement>(([entry]) => {
-    const targetWindow = targetDocument?.defaultView;
-
-    if (targetWindow) {
-      rafIdRef.current = targetWindow.requestAnimationFrame(() => {
-        innerRef.current?.style.setProperty(tagPickerControlAsideWidthToken, `${entry.contentRect.width}px`);
-      });
-    }
-  });
   const aside = slot.optional<ExtractSlotProps<Slot<'span'>>>(undefined, {
     elementType: 'span',
     renderByDefault: Boolean(secondaryAction || expandIcon),
-    defaultProps: {
-      ref: observerRef,
-    },
   });
   const mergedAsideRefs = useMergedRefs(asideRef, aside?.ref);
   if (aside) {
     aside.ref = mergedAsideRefs;
   }
 
+  const handleMouseDownCapture = useEventCallback((event: React.MouseEvent<HTMLDivElement>) => {
+    pendingOpen.current = undefined;
+    props.onMouseDownCapture?.(event);
+  });
+
   const handleMouseDown = useEventCallback((event: React.MouseEvent<HTMLDivElement>) => {
-    if (event.isDefaultPrevented()) {
+    pendingOpen.current = undefined;
+    props.onMouseDown?.(event);
+    if (event.isDefaultPrevented() || (toggleOn === 'click' && (disabled || event.button !== 0))) {
       return;
     }
     if (
@@ -104,9 +103,40 @@ export const useTagPickerControlBase_unstable = (
       event.target === asideRef.current
     ) {
       event.preventDefault();
-      setOpen(event, !open);
+      if (toggleOn === 'click') {
+        // Light dismiss can close the popover before click; retain the intent from gesture start.
+        pendingOpen.current = !open;
+      } else {
+        setOpen(event, !open);
+      }
       triggerRef.current?.focus();
     }
+  });
+
+  const handleClick = useEventCallback((event: React.MouseEvent<HTMLDivElement>) => {
+    const nextOpen = pendingOpen.current;
+    pendingOpen.current = undefined;
+    props.onClick?.(event);
+    if (!disabled && nextOpen !== undefined && !event.isDefaultPrevented()) {
+      setOpen(event, nextOpen);
+    }
+  });
+
+  const handleBlur = useEventCallback((event: React.FocusEvent<HTMLDivElement>) => {
+    props.onBlur?.(event);
+    if (!elementContains(event.currentTarget, event.relatedTarget)) {
+      pendingOpen.current = undefined;
+    }
+  });
+
+  const handleMouseLeave = useEventCallback((event: React.MouseEvent<HTMLDivElement>) => {
+    pendingOpen.current = undefined;
+    props.onMouseLeave?.(event);
+  });
+
+  const handlePointerCancel = useEventCallback((event: React.PointerEvent<HTMLDivElement>) => {
+    pendingOpen.current = undefined;
+    props.onPointerCancel?.(event);
   });
 
   const state: TagPickerControlBaseState = {
@@ -117,12 +147,19 @@ export const useTagPickerControlBase_unstable = (
       aside: 'span',
     },
     root: slot.always(
-      getIntrinsicElementProps('div', {
+      {
         ref: useMergedRefs(ref, targetRef, innerRef),
         'aria-owns': open && !noPopover ? popoverId : undefined,
-        ...props,
+        ...rest,
         onMouseDown: handleMouseDown,
-      }),
+        ...(toggleOn === 'click' && {
+          onMouseDownCapture: handleMouseDownCapture,
+          onClick: handleClick,
+          onBlur: handleBlur,
+          onMouseLeave: handleMouseLeave,
+          onPointerCancel: handlePointerCancel,
+        }),
+      },
       { elementType: 'div' },
     ),
     aside,
@@ -142,12 +179,6 @@ export const useTagPickerControlBase_unstable = (
     state.expandIcon.ref = expandIconLabelMergeRef;
   }
 
-  React.useEffect(() => {
-    if (rafIdRef.current && targetDocument?.defaultView) {
-      targetDocument.defaultView.cancelAnimationFrame(rafIdRef.current);
-    }
-  }, [targetDocument]);
-
   return state;
 };
 
@@ -164,13 +195,73 @@ export const useTagPickerControl_unstable = (
   props: TagPickerControlProps,
   ref: React.Ref<HTMLDivElement>,
 ): TagPickerControlState => {
-  const baseState = useTagPickerControlBase_unstable(props, ref);
+  const noPopover = useTagPickerContext_unstable(ctx => ctx.noPopover ?? false);
+  const baseProps =
+    !noPopover && props.expandIcon === undefined
+      ? {
+          ...props,
+          expandIcon: <ChevronDownRegular />,
+        }
+      : props;
+  const rootRef = React.useRef<HTMLDivElement>(null);
+  const baseState = useTagPickerControlBase_unstable(baseProps, useMergedRefs(ref, rootRef));
   const size = useTagPickerContext_unstable(ctx => ctx.size);
   const appearance = useTagPickerContext_unstable(ctx => ctx.appearance);
+  const asideRef = useTagPickerControlAsideWidth(rootRef, baseState.aside?.ref);
 
   return {
     ...baseState,
+    aside: baseState.aside && { ...baseState.aside, ref: asideRef },
     size,
     appearance,
   };
 };
+
+/**
+ * Measures the aside and exposes its width as a CSS variable on the root, so that the styles can reserve space for it.
+ * This is a styling concern, so it is not part of the base hook.
+ */
+function useTagPickerControlAsideWidth(
+  rootRef: React.RefObject<HTMLDivElement | null>,
+  asideRef: React.Ref<HTMLSpanElement> | undefined,
+): React.Ref<HTMLSpanElement> {
+  const { targetDocument } = useFluent_unstable();
+  const pendingFrameRef = React.useRef<{ id: number; targetWindow: Window } | null>(null);
+  const cancelPendingFrame = React.useCallback(() => {
+    const frame = pendingFrameRef.current;
+    if (frame !== null) {
+      frame.targetWindow.cancelAnimationFrame(frame.id);
+      pendingFrameRef.current = null;
+    }
+  }, []);
+  const cancelOnDetach = React.useCallback(
+    (element: HTMLSpanElement | null) => {
+      if (element === null) {
+        cancelPendingFrame();
+      }
+    },
+    [cancelPendingFrame],
+  );
+
+  const observerRef = useResizeObserverRef<HTMLSpanElement>(([entry]) => {
+    const targetWindow = targetDocument?.defaultView;
+
+    if (targetWindow) {
+      cancelPendingFrame();
+      const frame = {
+        targetWindow,
+        id: targetWindow.requestAnimationFrame(() => {
+          if (pendingFrameRef.current === frame) {
+            pendingFrameRef.current = null;
+            rootRef.current?.style.setProperty(tagPickerControlAsideWidthToken, `${entry.contentRect.width}px`);
+          }
+        }),
+      };
+      pendingFrameRef.current = frame;
+    }
+  });
+  // Ref detach tracks DOM removal without cancelling the initial measurement during effect replay.
+  const mergedAsideRef = useMergedRefs(observerRef, asideRef, cancelOnDetach);
+
+  return mergedAsideRef;
+}

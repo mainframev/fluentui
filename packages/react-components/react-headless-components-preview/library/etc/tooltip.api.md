@@ -6,10 +6,13 @@
 
 import type { JSXElement } from '@fluentui/react-utilities';
 import { OnVisibleChangeData } from '@fluentui/react-tooltip';
+import { PositioningShorthand } from '@fluentui/react-positioning';
+import type * as React_2 from 'react';
 import type { TooltipBaseProps } from '@fluentui/react-tooltip';
 import type { TooltipBaseState } from '@fluentui/react-tooltip';
 import { TooltipSlots } from '@fluentui/react-tooltip';
-import { TooltipTriggerProps } from '@fluentui/react-tooltip';
+import type { TooltipTriggerProps as TooltipTriggerProps_2 } from '@fluentui/react-tooltip';
+import type { TriggerProps } from '@fluentui/react-utilities';
 
 export { OnVisibleChangeData }
 
@@ -17,20 +20,24 @@ export { OnVisibleChangeData }
 export const renderTooltip: (state: TooltipState) => JSXElement;
 
 // @public
-export const Tooltip: {
-    (props: TooltipProps): JSXElement;
-    displayName: string;
-};
+export const Tooltip: ComponentWithoutRef<TooltipProps>;
 
 // @public
-export type TooltipProps = Omit<TooltipBaseProps, 'mountNode'>;
+export type TooltipProps = Omit<TooltipBaseProps, 'children' | 'mountNode' | 'positioning'> & TriggerProps<TooltipTriggerProps> & {
+    positioning?: PositioningShorthand;
+};
 
 export { TooltipSlots }
 
 // @public
-export type TooltipState = Omit<TooltipBaseState, 'mountNode'>;
+export type TooltipState = Omit<TooltipBaseState, 'mountNode' | 'hidden'> & {
+    content: {
+        'data-open'?: string;
+    };
+};
 
-export { TooltipTriggerProps }
+// @public (undocumented)
+export type TooltipTriggerProps = TooltipTriggerProps_2 & Pick<React_2.HTMLAttributes<HTMLElement>, 'onPointerUp'>;
 
 // @public
 export const useTooltip: (props: TooltipProps) => TooltipState;

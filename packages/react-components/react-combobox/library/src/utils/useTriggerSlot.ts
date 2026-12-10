@@ -1,27 +1,26 @@
 'use client';
 
 import * as React from 'react';
-import {
-  useSetKeyboardNavigation,
-  useTabsterAttributes,
-  useMergedTabsterAttributes_unstable,
-} from '@fluentui/react-tabster';
+import { useSetKeyboardNavigation } from '@fluentui/react-tabster';
 import type { ActiveDescendantImperativeRef } from '@fluentui/react-aria';
 import { mergeCallbacks, slot, useEventCallback, useMergedRefs } from '@fluentui/react-utilities';
 import type { ExtractSlotProps, Slot, SlotComponentType } from '@fluentui/react-utilities';
 import { getDropdownActionFromKey } from '../utils/dropdownKeyActions';
 import type { ComboboxBaseState } from './ComboboxBase.types';
 import type { OptionValue } from './OptionCollection.types';
+import { isTabKeyEventHandled, markTabKeyEventHandled } from './handledTabKeyEvents';
+import { useSelectOptionOnMoveFocus } from '../hooks/useSelectOptionOnMoveFocus';
 
 export type UseTriggerSlotState = Pick<
   ComboboxBaseState,
   'open' | 'getOptionById' | 'selectOption' | 'setOpen' | 'multiselect' | 'setHasFocus'
 >;
 
-type UseTriggerSlotOptions = {
+export type UseTriggerSlotOptions = {
   state: UseTriggerSlotState;
   defaultProps: unknown;
   activeDescendantController: ActiveDescendantImperativeRef;
+  shouldCloseOnBlur?: (event: React.FocusEvent<HTMLButtonElement> & React.FocusEvent<HTMLInputElement>) => boolean;
 };
 
 export function useTriggerSlot(
@@ -46,24 +45,19 @@ export function useTriggerSlot(
   options: UseTriggerSlotOptions & { elementType: 'input' | 'button' },
 ): SlotComponentType<ExtractSlotProps<Slot<'button'>>> | SlotComponentType<ExtractSlotProps<Slot<'input'>>> {
   const {
-    state: { open, setOpen, setHasFocus },
+    state: { open, setOpen, setHasFocus, getOptionById, selectOption, multiselect },
     defaultProps,
     elementType,
     activeDescendantController,
+    shouldCloseOnBlur,
   } = options;
-
-  // need to prevent tabster from also handling escape when the dropdown is open
-  // event.stopPropagation() isn't enough here, since tabster uses the capture phase
-  const ignoreEscapeKeyAttribute = useTabsterAttributes({
-    focusable: {
-      ignoreKeydown: { Escape: open },
-    },
+  const selectOptionOnMoveFocusRef = useSelectOptionOnMoveFocus<HTMLButtonElement | HTMLInputElement>({
+    activeDescendantController,
+    getOptionById,
+    multiselect,
+    open,
+    selectOption,
   });
-
-  const tabsterOverrides = useMergedTabsterAttributes_unstable(
-    ignoreEscapeKeyAttribute,
-    typeof defaultProps === 'object' ? defaultProps : {},
-  );
 
   const trigger = slot.always(triggerSlotFromProp, {
     defaultProps: {
@@ -71,19 +65,19 @@ export function useTriggerSlot(
       'aria-expanded': open,
       role: 'combobox',
       ...(typeof defaultProps === 'object' && defaultProps),
-      ...tabsterOverrides,
     },
     elementType,
   });
 
   // handle trigger focus/blur
-  const triggerRef = React.useRef<HTMLButtonElement | HTMLInputElement>(null);
-  trigger.ref = useMergedRefs(triggerRef, trigger.ref, ref) as React.Ref<HTMLButtonElement & HTMLInputElement>;
+  trigger.ref = useMergedRefs<HTMLButtonElement | HTMLInputElement>(selectOptionOnMoveFocusRef, trigger.ref, ref);
 
   // the trigger should open/close the popup on click or blur
   trigger.onBlur = mergeCallbacks((event: React.FocusEvent<HTMLButtonElement> & React.FocusEvent<HTMLInputElement>) => {
-    setOpen(event, false);
-    setHasFocus(false);
+    if (shouldCloseOnBlur?.(event) ?? true) {
+      setOpen(event, false);
+      setHasFocus(false);
+    }
   }, trigger.onBlur);
 
   trigger.onFocus = mergeCallbacks(
@@ -160,6 +154,10 @@ function useTriggerKeydown(
 
   const setKeyboardNavigation = useSetKeyboardNavigation();
   return useEventCallback((e: React.KeyboardEvent<HTMLInputElement> & React.KeyboardEvent<HTMLButtonElement>) => {
+    if (e.defaultPrevented) {
+      return;
+    }
+
     const action = getDropdownActionFromKey(e, { open, multiselect });
     const activeOption = getActiveOption();
 
@@ -214,7 +212,15 @@ function useTriggerKeydown(
         activeOption && selectOption(e, activeOption);
         break;
       case 'Tab':
-        !multiselect && activeOption && selectOption(e, activeOption);
+        if (!multiselect && activeOption) {
+          const nativeEvent = e.nativeEvent;
+          if (isTabKeyEventHandled(nativeEvent)) {
+            return;
+          }
+
+          markTabKeyEventHandled(nativeEvent);
+          selectOption(e, activeOption);
+        }
         break;
     }
   });

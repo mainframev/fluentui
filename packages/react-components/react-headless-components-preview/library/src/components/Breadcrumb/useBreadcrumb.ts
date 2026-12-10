@@ -1,11 +1,7 @@
 'use client';
 
 import type * as React from 'react';
-import {
-  useBreadcrumbBase_unstable,
-  useBreadcrumbContext_unstable,
-  useBreadcrumbContextValues_unstable,
-} from '@fluentui/react-breadcrumb';
+import { useBreadcrumbBase_unstable, useBreadcrumbContextValues_unstable } from '@fluentui/react-breadcrumb';
 
 import type { BreadcrumbProps, BreadcrumbState, BreadcrumbContextValues } from './Breadcrumb.types';
 
@@ -14,7 +10,13 @@ import type { BreadcrumbProps, BreadcrumbState, BreadcrumbContextValues } from '
  * The returned state can be modified with hooks before being passed to `renderBreadcrumb`.
  */
 export const useBreadcrumb = (props: BreadcrumbProps, ref: React.Ref<HTMLElement>): BreadcrumbState => {
-  const state: BreadcrumbState = useBreadcrumbBase_unstable(props, ref);
+  const state = useBreadcrumbBase_unstable(props, ref);
+
+  // v9 implements focusMode="arrow" with tabster; headless uses the native focusgroup (polyfilled by consumers).
+  if (props.focusMode === 'arrow' && state.list) {
+    // eslint-disable-next-line react-hooks/immutability
+    state.list.focusgroup = 'toolbar inline wrap';
+  }
 
   return state;
 };
@@ -23,7 +25,7 @@ export const useBreadcrumb = (props: BreadcrumbProps, ref: React.Ref<HTMLElement
  * Returns the context values provided by the nearest Breadcrumb, enabling child components to
  * read breadcrumb-level state such as the current size.
  */
-export const useBreadcrumbContext = useBreadcrumbContext_unstable;
+export { useBreadcrumbContext_unstable as useBreadcrumbContext } from '@fluentui/react-breadcrumb';
 
 /**
  * Maps Breadcrumb state to the context values passed down to child components.

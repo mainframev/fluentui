@@ -16,10 +16,10 @@ import { Avatar } from '../Avatar';
  * @param ref - reference to root HTMLDivElement of Persona
  */
 export const usePersona = (props: PersonaProps, ref: React.Ref<HTMLDivElement>): PersonaState => {
-  const { textPosition = 'after', ...baseProps } = props;
+  const { textPosition = 'after', avatar, ...baseProps } = props;
   const baseState = usePersonaBase_unstable(baseProps, ref);
 
-  return {
+  const state: PersonaState = {
     ...baseState,
     textPosition,
     components: {
@@ -27,7 +27,7 @@ export const usePersona = (props: PersonaProps, ref: React.Ref<HTMLDivElement>):
       ...baseState.components,
       avatar: Avatar,
     },
-    avatar: slot.optional(props.avatar, {
+    avatar: slot.optional(avatar, {
       renderByDefault: true,
       defaultProps: {
         name: props.name,
@@ -35,4 +35,9 @@ export const usePersona = (props: PersonaProps, ref: React.Ref<HTMLDivElement>):
       elementType: Avatar,
     }),
   };
+
+  state.root['data-text-position'] = state.textPosition;
+  state.root['data-text-lines'] = state.numTextLines;
+
+  return state;
 };

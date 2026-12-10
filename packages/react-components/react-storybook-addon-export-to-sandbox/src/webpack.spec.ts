@@ -14,15 +14,16 @@ describe(`webpack`, () => {
 
     expect(actual.module?.rules).toEqual([
       {
-        enforce: 'post',
+        enforce: 'pre',
         test: /\.stories\.(jsx?$|tsx?$)/,
         use: {
-          loader: expect.stringContaining('custom-babel-loader'),
+          loader: expect.stringContaining('babel-loader'),
           options: {
+            parserOpts: { plugins: ['typescript', 'jsx'] },
             plugins: [
               [
                 expect.stringContaining('babel-preset-storybook-full-source'),
-                { importMappings: undefined, cssModules: false },
+                { importMappings: undefined, storyGranularity: 'file', cssModules: false },
               ],
             ],
           },
@@ -31,11 +32,17 @@ describe(`webpack`, () => {
     ]);
   });
 
-  it(`should register webpack preset with user provided options`, () => {
+  it.each([
+    'node_modules/@fluentui/react-storybook-addon-export-to-sandbox/lib/preset.js',
+    '/repo/packages/react-components/react-storybook-addon-export-to-sandbox/temp/preset.ts',
+    String.raw`C:\repo\node_modules\@fluentui\react-storybook-addon-export-to-sandbox\lib\preset.js`,
+    String.raw`C:\repo\packages\react-components\react-storybook-addon-export-to-sandbox\temp\preset.ts`,
+    String.raw`\\server\repo\packages\react-components\react-storybook-addon-export-to-sandbox\temp\preset.ts`,
+  ])(`should register webpack preset with user provided options from %s`, name => {
     const actual = webpack({ module: { rules: [] } }, {
       presetsList: [
         {
-          name: 'node_modules/@fluentui/react-storybook-addon-export-to-sandbox/lib/preset.js',
+          name,
           preset: {},
           options: {
             importMappings: {
@@ -45,6 +52,7 @@ describe(`webpack`, () => {
             babelLoaderOptionsUpdater: value => {
               return Object.assign(value, { presets: ['babel-foo-bar-preset'] });
             },
+            storyGranularity: 'story',
           } as PresetConfig,
         },
       ],
@@ -52,17 +60,19 @@ describe(`webpack`, () => {
 
     expect(actual.module?.rules).toEqual([
       {
-        enforce: 'post',
+        enforce: 'pre',
         test: /\.stories\.tsx?/,
         include: /foo-stories/,
         use: {
-          loader: expect.stringContaining('custom-babel-loader'),
+          loader: expect.stringContaining('babel-loader'),
           options: {
+            parserOpts: { plugins: ['typescript', 'jsx'] },
             plugins: [
               [
                 expect.stringContaining('babel-preset-storybook-full-source'),
                 {
                   importMappings: { '@proj/foo': { replace: '@proj/moo' } },
+                  storyGranularity: 'story',
                   cssModules: false,
                 },
               ],
@@ -90,15 +100,16 @@ describe(`webpack`, () => {
 
     expect(actual.module?.rules).toEqual([
       {
-        enforce: 'post',
+        enforce: 'pre',
         test: /\.stories\.(jsx?$|tsx?$)/,
         use: {
-          loader: expect.stringContaining('custom-babel-loader'),
+          loader: expect.stringContaining('babel-loader'),
           options: {
+            parserOpts: { plugins: ['typescript', 'jsx'] },
             plugins: [
               [
                 expect.stringContaining('babel-preset-storybook-full-source'),
-                { importMappings: undefined, cssModules },
+                { importMappings: undefined, storyGranularity: 'file', cssModules },
               ],
             ],
           },

@@ -1,8 +1,12 @@
-import { type ExecutorContext, serializeJson } from '@nx/devkit';
+import { type ExecutorContext, logger, serializeJson } from '@nx/devkit';
 import {
+  CompilerState,
+  ConsoleMessageId,
   Extractor,
+  type ICompilerStateCreateOptions,
   type IExtractorInvokeOptions,
   type ExtractorConfig,
+  type ExtractorMessage,
   type ExtractorResult,
 } from '@microsoft/api-extractor';
 import { basename, join } from 'node:path';
@@ -39,6 +43,14 @@ const _context: ExecutorContext = {
 };
 
 const execSyncMock = execSync as jest.Mock;
+
+// The real thing would build a TS program over the fixtures, which the mocked `Extractor.invoke` never reads.
+const compilerStateStub = { program: {} } as unknown as CompilerState;
+let compilerStateCreateSpy: jest.SpyInstance<CompilerState, [ExtractorConfig, ICompilerStateCreateOptions?]>;
+
+beforeEach(() => {
+  compilerStateCreateSpy = jest.spyOn(CompilerState, 'create').mockReturnValue(compilerStateStub);
+});
 
 function cleanup() {
   // Remove all contents of the fixtures directory but keep the directory itself
@@ -169,10 +181,16 @@ describe('GenerateApi Executor', () => {
 
     const output = await executor(options, context);
 
-    expect(execSyncMock.mock.calls.flat()).toEqual([
-      `tsc -p ${paths.projRoot}/tsconfig.lib.json --pretty --emitDeclarationOnly --baseUrl ${paths.projRoot}`,
-      { stdio: 'inherit' },
-    ]);
+    const [tscCommand, tscOptions] = execSyncMock.mock.calls.flat();
+
+    // the transient config which turns path aliases off is unique per invocation
+    expect(tscCommand).toMatch(
+      new RegExp(
+        `^tsc -p ${paths.projRoot}/tsconfig\\.__generated-no-path-aliases-generate-api-\\d+-\\d+-[a-f0-9]+-tsconfig\\.lib\\.json --pretty --emitDeclarationOnly$`,
+      ),
+    );
+    expect(tscOptions).toEqual({ stdio: 'inherit' });
+    expect(readdirSync(paths.projRoot).filter(fileName => fileName.startsWith('tsconfig.__generated'))).toEqual([]);
 
     const [extractorConfig, extractorArgs] = ExtractorInvokeSpy.mock.calls.flat() as [
       ExtractorConfig,
@@ -180,7 +198,6 @@ describe('GenerateApi Executor', () => {
     ];
 
     expect((extractorConfig.overrideTsconfig as TsConfig).compilerOptions).toEqual({
-      baseUrl: '.',
       declarationDir: 'dts',
       emitDeclarationOnly: true,
       isolatedModules: false,
@@ -192,6 +209,8 @@ describe('GenerateApi Executor', () => {
     const actualLocalBuildValue = isCI() ? false : true;
 
     expect(extractorArgs).toEqual({
+      compilerState: compilerStateStub,
+      messageCallback: expect.any(Function),
       localBuild: actualLocalBuildValue,
       showDiagnostics: false,
       showVerboseMessages: true,
@@ -224,6 +243,8 @@ describe('GenerateApi Executor', () => {
 
     expect(extractorConfig).toEqual(expect.any(Object));
     expect(extractorArgs).toEqual({
+      compilerState: compilerStateStub,
+      messageCallback: expect.any(Function),
       localBuild: false,
       showDiagnostics: true,
       showVerboseMessages: true,
@@ -491,5 +512,239 @@ describe('GenerateApi Executor – export subpath resolution', () => {
     // primary (1) + utils (1) + wildcard sub-dirs (2)
     expect(ExtractorInvokeSpy).toHaveBeenCalledTimes(1 + 1 + subDirs.length);
     expect(output.success).toBe(true);
+  });
+
+  it('creates one compiler state for all entry points and reuses it for every invocation', async () => {
+    const subDirs = ['alpha', 'beta'];
+    const { context } = prepareExportFixture({ wildcardSubDirs: subDirs, namedExports: ['utils'] });
+
+    const capturedConfigs: ExtractorConfig[] = [];
+    const capturedStates: (CompilerState | undefined)[] = [];
+    jest.spyOn(Extractor, 'invoke').mockImplementation((cfg, invokeOptions) => {
+      capturedConfigs.push(cfg);
+      capturedStates.push(invokeOptions?.compilerState);
+      return { succeeded: true } as ExtractorResult;
+    });
+
+    const output = await executor({ ...options, exportSubpaths: true }, context);
+
+    expect(compilerStateCreateSpy).toHaveBeenCalledTimes(1);
+
+    const [primaryConfig, createOptions] = compilerStateCreateSpy.mock.calls[0];
+    expect(primaryConfig).toBe(capturedConfigs[0]);
+    expect(createOptions?.additionalEntryPoints).toEqual(
+      capturedConfigs.slice(1).map(cfg => cfg.mainEntryPointFilePath),
+    );
+
+    expect(capturedStates).toEqual(new Array(1 + 1 + subDirs.length).fill(compilerStateStub));
+    expect(output.success).toBe(true);
+  });
+
+  it('reports repeated api-extractor console notices only once across invocations', async () => {
+    const { context } = prepareExportFixture({ namedExports: ['utils'] });
+
+    const capturedCallbacks: NonNullable<IExtractorInvokeOptions['messageCallback']>[] = [];
+    jest.spyOn(Extractor, 'invoke').mockImplementation((_config, invokeOptions) => {
+      capturedCallbacks.push(invokeOptions!.messageCallback!);
+      return { succeeded: true } as ExtractorResult;
+    });
+
+    await executor({ ...options, exportSubpaths: true }, context);
+
+    expect(capturedCallbacks).toHaveLength(2);
+    expect(capturedCallbacks[0]).toBe(capturedCallbacks[1]);
+
+    const messages = {
+      firstPreamble: { messageId: ConsoleMessageId.Preamble, handled: false } as ExtractorMessage,
+      secondPreamble: { messageId: ConsoleMessageId.Preamble, handled: false } as ExtractorMessage,
+      apiReport: { messageId: ConsoleMessageId.ApiReportCopied, handled: false } as ExtractorMessage,
+    };
+
+    capturedCallbacks[0](messages.firstPreamble);
+    capturedCallbacks[1](messages.secondPreamble);
+    capturedCallbacks[1](messages.apiReport);
+
+    expect(messages.firstPreamble.handled).toBe(false);
+    expect(messages.secondPreamble.handled).toBe(true);
+    // unrelated console messages keep api-extractor's default handling
+    expect(messages.apiReport.handled).toBe(false);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Self contained `.d.ts` rollup guard
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('GenerateApi Executor – self contained rollup guard', () => {
+  const selfContainedRollup = `export declare const Foo: number;\nexport { }\n`;
+  const brokenRollup = `export declare const Foo: import('./types').Foo;\nexport { }\n`;
+
+  let loggerErrorSpy: jest.SpyInstance;
+
+  beforeEach(() => {
+    loggerErrorSpy = jest.spyOn(logger, 'error').mockImplementation(() => {
+      /* silence expected error output */
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    jest.restoreAllMocks();
+  });
+
+  /**
+   * Creates a package fixture whose primary api-extractor config emits explicit rollup variants, plus an
+   * optional `./utils` export subpath entry.
+   */
+  function prepareRollupFixture(config: {
+    dtsRollup: Record<string, unknown>;
+    namedExport?: string;
+    rollupContents: Record<string, string>;
+  }) {
+    const { paths, context } = prepareFixture('valid', {});
+    const { projRoot } = paths;
+
+    const exports: Record<string, unknown> = {
+      '.': { types: './dist/index.d.ts', import: './lib/index.js' },
+    };
+    if (config.namedExport) {
+      exports[`./${config.namedExport}`] = {
+        types: `./dist/${config.namedExport}/index.d.ts`,
+        import: `./lib/${config.namedExport}/index.js`,
+      };
+    }
+
+    writeFileSync(
+      join(projRoot, 'package.json'),
+      serializeJson({ name: '@proj/proj', types: 'dist/index.d.ts', exports }),
+      'utf-8',
+    );
+
+    writeFileSync(
+      join(projRoot, 'config', 'api-extractor.json'),
+      serializeJson({
+        mainEntryPointFilePath: '../dts/src/index.d.ts',
+        apiReport: { enabled: false },
+        docModel: { enabled: false },
+        dtsRollup: { enabled: true, ...config.dtsRollup },
+        tsdocMetadata: { enabled: false },
+      }),
+      'utf-8',
+    );
+
+    execSyncMock.mockImplementation(() => {
+      mkdirSync(join(projRoot, 'dts', 'src'), { recursive: true });
+      writeFileSync(join(projRoot, 'dts', 'src', 'index.d.ts'), 'export const root: 1;', 'utf-8');
+      if (config.namedExport) {
+        mkdirSync(join(projRoot, 'dts', 'src', config.namedExport), { recursive: true });
+        writeFileSync(join(projRoot, 'dts', 'src', config.namedExport, 'index.d.ts'), 'export const util: 1;', 'utf-8');
+      }
+    });
+
+    // api-extractor is mocked, so emit the rollups it would have written
+    jest.spyOn(Extractor, 'invoke').mockImplementation(() => {
+      for (const [relativePath, contents] of Object.entries(config.rollupContents)) {
+        const filePath = join(projRoot, relativePath);
+        mkdirSync(join(filePath, '..'), { recursive: true });
+        writeFileSync(filePath, contents, 'utf-8');
+      }
+      return { succeeded: true } as ExtractorResult;
+    });
+
+    return { paths, context };
+  }
+
+  it('fails when the untrimmed rollup imports an unpublished relative module', async () => {
+    const { context } = prepareRollupFixture({
+      dtsRollup: { untrimmedFilePath: '<projectFolder>/dist/index.d.ts' },
+      rollupContents: { 'dist/index.d.ts': brokenRollup },
+    });
+
+    const output = await executor(options, context);
+
+    expect(output.success).toBe(false);
+    expect(loggerErrorSpy.mock.calls.flat().join('\n')).toEqual(
+      expect.stringContaining('api-extractor | BROKEN TYPE DECLARATION ROLLUP'),
+    );
+    expect(loggerErrorSpy.mock.calls.flat().join('\n')).toEqual(expect.stringContaining('- ./types'));
+  });
+
+  it('fails when a trimmed rollup variant imports an unpublished relative module', async () => {
+    const { context } = prepareRollupFixture({
+      dtsRollup: {
+        untrimmedFilePath: '<projectFolder>/dist/index.d.ts',
+        publicTrimmedFilePath: '<projectFolder>/dist/index.public.d.ts',
+      },
+      rollupContents: {
+        'dist/index.d.ts': selfContainedRollup,
+        'dist/index.public.d.ts': brokenRollup,
+      },
+    });
+
+    const output = await executor(options, context);
+
+    expect(output.success).toBe(false);
+    expect(loggerErrorSpy.mock.calls.flat().join('\n')).toEqual(
+      expect.stringContaining(join('dist', 'index.public.d.ts') + ' imports modules that are not published'),
+    );
+  });
+
+  it('fails when an export subpath rollup imports an unpublished relative module', async () => {
+    const { context } = prepareRollupFixture({
+      dtsRollup: { untrimmedFilePath: '<projectFolder>/dist/index.d.ts' },
+      namedExport: 'utils',
+      rollupContents: {
+        'dist/index.d.ts': selfContainedRollup,
+        'dist/utils/index.d.ts': brokenRollup,
+      },
+    });
+
+    const output = await executor({ ...options, exportSubpaths: true }, context);
+
+    expect(output.success).toBe(false);
+    expect(loggerErrorSpy.mock.calls.flat().join('\n')).toEqual(
+      expect.stringContaining(join('dist', 'utils', 'index.d.ts') + ' imports modules that are not published'),
+    );
+  });
+
+  it('succeeds when every generated rollup variant is self contained', async () => {
+    const { context } = prepareRollupFixture({
+      dtsRollup: {
+        untrimmedFilePath: '<projectFolder>/dist/index.d.ts',
+        publicTrimmedFilePath: '<projectFolder>/dist/index.public.d.ts',
+        betaTrimmedFilePath: '<projectFolder>/dist/index.beta.d.ts',
+      },
+      namedExport: 'utils',
+      rollupContents: {
+        'dist/index.d.ts': selfContainedRollup,
+        'dist/index.public.d.ts': selfContainedRollup,
+        'dist/index.beta.d.ts': selfContainedRollup,
+        'dist/utils/index.d.ts': selfContainedRollup,
+      },
+    });
+
+    const output = await executor({ ...options, exportSubpaths: true }, context);
+
+    expect(loggerErrorSpy).not.toHaveBeenCalled();
+    expect(output.success).toBe(true);
+  });
+
+  it('surfaces api-extractor diagnostics and skips the rollup guard when extraction fails', async () => {
+    const { context } = prepareRollupFixture({
+      dtsRollup: { untrimmedFilePath: '<projectFolder>/dist/index.d.ts' },
+      rollupContents: { 'dist/index.d.ts': brokenRollup },
+    });
+
+    jest.spyOn(Extractor, 'invoke').mockImplementation(() => {
+      return { succeeded: false, errorCount: 2, warningCount: 1 } as ExtractorResult;
+    });
+
+    const output = await executor(options, context);
+
+    expect(output.success).toBe(false);
+    expect(loggerErrorSpy).toHaveBeenCalledWith('API Extractor completed with 2 errors and 1 warnings');
+    expect(loggerErrorSpy.mock.calls.flat().join('\n')).not.toEqual(
+      expect.stringContaining('BROKEN TYPE DECLARATION ROLLUP'),
+    );
   });
 });

@@ -46,6 +46,14 @@ test.describe('Dropdown', () => {
     await expect(element).toHaveCount(1);
   });
 
+  test('should have element identity', async ({ fastPage }) => {
+    const { element } = fastPage;
+
+    await fastPage.setTemplate();
+
+    await expect(element).toHaveJSProperty('constructor.elementIdentity', 'dropdown');
+  });
+
   test('should render a dropdown with options', async ({ fastPage }) => {
     const { element } = fastPage;
     const options = element.locator(OptionTagName);
@@ -53,6 +61,35 @@ test.describe('Dropdown', () => {
     await fastPage.setTemplate();
 
     await expect(options).toHaveCount(8);
+  });
+
+  test.describe('anchor positioning', () => {
+    test.beforeEach(async ({ page }) => {
+      const supported = await page.evaluate(() => CSS.supports('anchor-name', '--a'));
+      test.skip(!supported, 'CSS anchor positioning is not supported');
+    });
+
+    test('should preserve an anchor name set before the listbox connects', async ({ fastPage }) => {
+      const { element } = fastPage;
+      const listbox = element.locator(ListboxTagName);
+
+      await fastPage.setTemplate({ attributes: { style: 'anchor-name: --consumer-anchor' } });
+
+      await expect(element).toHaveCSS('anchor-name', '--consumer-anchor');
+      await expect(listbox).toHaveCSS('position-anchor', '--consumer-anchor');
+    });
+
+    test('should generate a shared anchor name when the dropdown has no anchor name', async ({ fastPage }) => {
+      const { element } = fastPage;
+      const listbox = element.locator(ListboxTagName);
+
+      await fastPage.setTemplate();
+
+      await expect(element).toHaveCSS('anchor-name', /^--dropdown-anchor-/);
+
+      const anchorName = await element.evaluate(el => getComputedStyle(el).getPropertyValue('anchor-name'));
+      await expect(listbox).toHaveCSS('position-anchor', anchorName);
+    });
   });
 
   test('should render a dropdown with a button when the type is not specified', async ({ fastPage }) => {
@@ -71,6 +108,38 @@ test.describe('Dropdown', () => {
     await fastPage.setTemplate({ attributes: { type: 'combobox' } });
 
     await expect(input).toHaveCount(1);
+  });
+
+  test('should set `aria-expanded` to "false" on the button control before it is first opened', async ({
+    fastPage,
+  }) => {
+    const { element } = fastPage;
+    const control = element.locator('[role=combobox]');
+
+    await fastPage.setTemplate();
+
+    await expect(control).toHaveAttribute('aria-expanded', 'false');
+
+    await control.click();
+
+    await expect(control).toHaveAttribute('aria-expanded', 'true');
+
+    await control.click();
+
+    await expect(control).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('should set `aria-expanded` to "false" on the input control before it is first opened', async ({ fastPage }) => {
+    const { element } = fastPage;
+    const control = element.locator('[role=combobox]');
+
+    await fastPage.setTemplate({ attributes: { type: 'combobox' } });
+
+    await expect(control).toHaveAttribute('aria-expanded', 'false');
+
+    await control.click();
+
+    await expect(control).toHaveAttribute('aria-expanded', 'true');
   });
 
   test('should open the dropdown on click', async ({ fastPage }) => {
@@ -124,6 +193,24 @@ test.describe('Dropdown', () => {
     await button.press('a');
 
     await expect(listbox).toBeVisible();
+  });
+
+  test('should update the active option attribute during keyboard navigation', async ({ fastPage }) => {
+    const { element } = fastPage;
+    const options = element.locator(OptionTagName);
+
+    await fastPage.setTemplate();
+
+    await element.click();
+    await element.press('ArrowDown');
+
+    await expect(options.nth(0)).toHaveAttribute('active');
+    await expect(options.nth(1)).not.toHaveAttribute('active');
+
+    await element.press('ArrowDown');
+
+    await expect(options.nth(0)).not.toHaveAttribute('active');
+    await expect(options.nth(1)).toHaveAttribute('active');
   });
 
   test('should not open the dropdown when a character is pressed with Meta, Alt, or Ctrl', async ({ fastPage }) => {

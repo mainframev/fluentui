@@ -14,6 +14,7 @@ export type {
   TagPickerState,
   TagPickerOnOpenChangeData,
   TagPickerOnOptionSelectData,
+  TagPickerSelectionMode,
   TagPickerSize,
 } from './TagPicker';
 export {
@@ -63,6 +64,7 @@ export {
   useTagPickerControlBase_unstable,
 } from './TagPickerControl';
 export type {
+  TagPickerControlBaseProps,
   TagPickerControlBaseState,
   TagPickerControlInternalSlots,
   TagPickerControlProps,
@@ -84,7 +86,12 @@ export {
   useTagPickerGroupStyles_unstable,
   useTagPickerGroup_unstable,
 } from './TagPickerGroup';
-export type { TagPickerGroupProps, TagPickerGroupSlots, TagPickerGroupState } from './TagPickerGroup';
+export type {
+  TagPickerGroupBaseState,
+  TagPickerGroupProps,
+  TagPickerGroupSlots,
+  TagPickerGroupState,
+} from './TagPickerGroup';
 
 export {
   TagPickerOptionGroup,

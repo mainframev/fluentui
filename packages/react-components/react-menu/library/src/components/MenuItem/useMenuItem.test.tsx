@@ -2,9 +2,11 @@ import * as React from 'react';
 import { renderHook } from '@testing-library/react-hooks';
 import * as ReactSharedContexts from '@fluentui/react-shared-contexts';
 import { useMenuItem_unstable } from './useMenuItem';
+import { useMenuItemBase_unstable } from './useMenuItemBase';
 import { MenuListProvider } from '../../contexts/menuListContext';
 import { MenuProvider } from '../../contexts/menuContext';
 import { MenuTriggerContextProvider } from '../../contexts/menuTriggerContext';
+import { MenuSplitGroupContextProvider } from '../../contexts/menuSplitGroupContext';
 import type { MenuListContextValue } from '../../contexts/menuListContext';
 import type { MenuContextValue } from '../../contexts/menuContext';
 import type { ARIAButtonElement } from '@fluentui/react-aria';
@@ -51,15 +53,29 @@ function makeWrapper(
     menuList?: Partial<MenuListContextValue>;
     menu?: Partial<MenuContextValue>;
     isSubmenuTrigger?: boolean;
+    inMenuSplitGroup?: boolean;
+    setMultiline?: (multiline: boolean) => void;
   } = {},
 ) {
   const menuListValue: MenuListContextValue = { ...defaultMenuListContextValue, ...options.menuList };
   const menuValue: MenuContextValue = { ...defaultMenuContextValue, ...options.menu };
 
+  const splitGroupContextValue = {
+    setMultiline: options.setMultiline ?? (() => null),
+  };
+
   return ({ children }: { children: React.ReactNode }) => (
     <MenuProvider value={menuValue}>
       <MenuListProvider value={menuListValue}>
-        <MenuTriggerContextProvider value={options.isSubmenuTrigger ?? false}>{children}</MenuTriggerContextProvider>
+        {options.inMenuSplitGroup ? (
+          <MenuSplitGroupContextProvider value={splitGroupContextValue}>
+            <MenuTriggerContextProvider value={options.isSubmenuTrigger ?? false}>
+              {children}
+            </MenuTriggerContextProvider>
+          </MenuSplitGroupContextProvider>
+        ) : (
+          <MenuTriggerContextProvider value={options.isSubmenuTrigger ?? false}>{children}</MenuTriggerContextProvider>
+        )}
       </MenuListProvider>
     </MenuProvider>
   );
@@ -254,6 +270,17 @@ describe('useMenuItem_unstable', () => {
       expect(result.current.icon).toBeDefined();
     });
 
+    it('icon is undefined for a split-group submenu trigger even when hasIcons=true', () => {
+      const ref = React.createRef<ARIAButtonElement<'div'>>();
+
+      const { result } = renderHook(() => useMenuItem_unstable({}, ref), {
+        wrapper: makeWrapper({ menuList: { hasIcons: true }, isSubmenuTrigger: true, inMenuSplitGroup: true }),
+      });
+
+      expect(result.current.hasSubmenu).toBe(true);
+      expect(result.current.icon).toBeUndefined();
+    });
+
     it('checkmark is undefined when hasCheckmarks=false and no checkmark prop', () => {
       const ref = React.createRef<ARIAButtonElement<'div'>>();
 
@@ -272,6 +299,69 @@ describe('useMenuItem_unstable', () => {
       });
 
       expect(result.current.checkmark).toBeDefined();
+    });
+
+    it('checkmark is undefined for a split-group submenu trigger even when hasCheckmarks=true', () => {
+      const ref = React.createRef<ARIAButtonElement<'div'>>();
+
+      const { result } = renderHook(() => useMenuItem_unstable({}, ref), {
+        wrapper: makeWrapper({ menuList: { hasCheckmarks: true }, isSubmenuTrigger: true, inMenuSplitGroup: true }),
+      });
+
+      expect(result.current.hasSubmenu).toBe(true);
+      expect(result.current.checkmark).toBeUndefined();
+    });
+  });
+
+  describe('MenuSplitGroup multiline notification', () => {
+    it('notifies the split group when the item has subText', () => {
+      const setMultiline = jest.fn();
+      const ref = React.createRef<ARIAButtonElement<'div'>>();
+
+      renderHook(() => useMenuItem_unstable({ subText: 'Sub text' }, ref), {
+        wrapper: makeWrapper({ inMenuSplitGroup: true, setMultiline }),
+      });
+
+      expect(setMultiline).toHaveBeenLastCalledWith(true);
+    });
+
+    it('notifies the split group again when subText is removed', () => {
+      const setMultiline = jest.fn();
+      const ref = React.createRef<ARIAButtonElement<'div'>>();
+
+      let subText: string | undefined = 'Sub text';
+
+      const { rerender } = renderHook(() => useMenuItem_unstable({ subText }, ref), {
+        wrapper: makeWrapper({ inMenuSplitGroup: true, setMultiline }),
+      });
+      expect(setMultiline).toHaveBeenLastCalledWith(true);
+
+      subText = undefined;
+      rerender();
+
+      expect(setMultiline).toHaveBeenLastCalledWith(false);
+    });
+
+    it('does not notify the split group from the submenu trigger item', () => {
+      const setMultiline = jest.fn();
+      const ref = React.createRef<ARIAButtonElement<'div'>>();
+
+      renderHook(() => useMenuItem_unstable({ subText: 'Sub text' }, ref), {
+        wrapper: makeWrapper({ inMenuSplitGroup: true, isSubmenuTrigger: true, setMultiline }),
+      });
+
+      expect(setMultiline).not.toHaveBeenCalled();
+    });
+
+    it('is not handled by useMenuItemBase_unstable', () => {
+      const setMultiline = jest.fn();
+      const ref = React.createRef<ARIAButtonElement<'div'>>();
+
+      renderHook(() => useMenuItemBase_unstable({ subText: 'Sub text' }, ref), {
+        wrapper: makeWrapper({ inMenuSplitGroup: true, setMultiline }),
+      });
+
+      expect(setMultiline).not.toHaveBeenCalled();
     });
   });
 });

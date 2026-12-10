@@ -6,7 +6,7 @@ import { mergeCallbacks, slot, useEventCallback, useMergedRefs } from '@fluentui
 import type { DropdownProps, DropdownState } from './Dropdown.types';
 import { useButtonTriggerSlot } from '@fluentui/react-combobox';
 import { Listbox } from './Listbox';
-import { stringifyDataAttribute } from '../../utils';
+import { toDataAttributeValue } from '../../utils';
 import { useListboxPopupState } from './useListboxPopupState';
 
 /**
@@ -27,6 +27,7 @@ export const useDropdown = (props: DropdownProps, ref: React.Ref<HTMLButtonEleme
     triggerNativeProps,
     internalState,
     listbox,
+    shouldRenderListbox,
     rootSlot,
   } = useListboxPopupState<DropdownProps, HTMLButtonElement>(props, {
     primarySlotTagName: 'button',
@@ -52,22 +53,29 @@ export const useDropdown = (props: DropdownProps, ref: React.Ref<HTMLButtonEleme
   });
 
   const showClearButton = selectedOptions.length > 0 && !disabled && clearable && !multiselect;
+  const placeholderVisible = !baseState.value && !!mergedProps.placeholder;
   const state: DropdownState = {
-    components: { root: 'div', button: 'button', clearButton: 'button', expandIcon: 'span', listbox: Listbox },
-    root: rootSlot,
-    button: {
-      ...trigger,
-      'data-state': open ? 'open' : 'closed',
-      'data-disabled': stringifyDataAttribute(trigger.disabled),
-      'data-placeholder': stringifyDataAttribute(!baseState.value),
+    components: {
+      root: 'div',
+      button: 'button',
+      clearButton: 'button',
+      expandIcon: 'span',
+      listbox: Listbox,
     },
-    listbox: open || hasFocus ? listbox : undefined,
+    root: {
+      ...rootSlot,
+      'data-open': toDataAttributeValue(open),
+      'data-disabled': toDataAttributeValue(trigger.disabled),
+      'data-placeholder': toDataAttributeValue(placeholderVisible),
+      'data-invalid': toDataAttributeValue(trigger['aria-invalid']),
+      'data-clearable': toDataAttributeValue(showClearButton),
+    },
+    button: trigger,
+    listbox: hasFocus || shouldRenderListbox ? listbox : undefined,
+    shouldRenderListbox,
     clearButton: slot.optional(mergedProps.clearButton, {
       defaultProps: {
         'aria-label': 'Clear selection',
-        // Safari doesn't allow to focus an element with this
-        // when the element is not visible (display: none) we need to remove it to avoid tabster issues
-        tabIndex: showClearButton ? 0 : undefined,
         type: 'button',
       },
       elementType: 'button',
@@ -77,7 +85,7 @@ export const useDropdown = (props: DropdownProps, ref: React.Ref<HTMLButtonEleme
       renderByDefault: true,
       elementType: 'span',
     }),
-    placeholderVisible: !baseState.value && !!mergedProps.placeholder,
+    placeholderVisible,
     showClearButton,
     activeDescendantController,
     ...baseState,
@@ -95,8 +103,8 @@ export const useDropdown = (props: DropdownProps, ref: React.Ref<HTMLButtonEleme
     state.clearButton.onClick = onClearButtonClick;
   }
 
-  // Heads up! We don't support "clearable" in multiselect mode, so we should never display a slot
-  if (multiselect) {
+  // The clear button is rendered only while it can clear: clearable, single-select, enabled, with a selection.
+  if (!showClearButton) {
     state.clearButton = undefined;
   }
 

@@ -24,11 +24,13 @@ export const useTreeItemPersonaLayout_unstable = (
   props: TreeItemPersonaLayoutProps,
   ref: React.Ref<HTMLSpanElement>,
 ): TreeItemPersonaLayoutState => {
-  const { media, children, main, description } = props;
+  const { media, children, main, description, ...layoutProps } = props;
 
   const treeItemLayoutState = useTreeItemLayout_unstable(
     {
-      ...props,
+      ...layoutProps,
+      children,
+      main,
       iconBefore: null,
       iconAfter: null,
     },
@@ -52,7 +54,10 @@ export const useTreeItemPersonaLayout_unstable = (
       selector: (selectionMode === 'multiselect' ? Checkbox : Radio) as React.ElementType<CheckboxProps | RadioProps>,
     },
     avatarSize: treeAvatarSize[size],
-    main: slot.always(main, { defaultProps: { children }, elementType: 'div' }),
+    main: slot.always(main, {
+      defaultProps: { children, id: treeItemLayoutState.main.id },
+      elementType: 'div',
+    }),
     media: slot.always(media, { elementType: 'div' }),
     description: slot.optional(description, { elementType: 'div' }),
   };
